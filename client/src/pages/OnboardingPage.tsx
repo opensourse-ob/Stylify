@@ -7,7 +7,7 @@ import {
   createAvatarGeneration,
   generateAvatarFromPhoto,
   getLatestAvatarGeneration,
-  saveAvatarRecord, getProfile, getStylePreferences
+  saveAvatarRecord, getProfile, getStylePreferences, getAvatarUsage
 } from "../api/client";
 
 const bodyTypes = [
@@ -47,6 +47,11 @@ const [selectedPhotoPreviewUrl, setSelectedPhotoPreviewUrl] = useState("");
 const [photoUploaded, setPhotoUploaded] = useState(false);
 const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 const [isGeneratingAvatar, setIsGeneratingAvatar] = useState(false);
+const [avatarUsage, setAvatarUsage] = useState<{
+  used: number;
+  limit: number;
+  remaining: number;
+} | null>(null);
 
 const { user, signOut } = useAuth();
 const navigate = useNavigate();
@@ -80,6 +85,21 @@ setInitialBodyType(profile.body_type || "");
 
   void loadExistingProfile();
 }, [user?.id, isEditMode]);
+
+useEffect(() => {
+  async function loadAvatarUsage() {
+    if (!user?.id) return;
+
+    try {
+      const usage = await getAvatarUsage(user.id);
+      setAvatarUsage(usage);
+    } catch (error) {
+      console.error("Failed to load avatar usage:", error);
+    }
+  }
+
+  void loadAvatarUsage();
+}, [user?.id]);
 
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
   const file = e.target.files?.[0];
@@ -196,6 +216,18 @@ setIsGeneratingAvatar(false);
 
   }
 }
+
+const shouldGenerateAvatar =
+  !isEditMode || Boolean(selectedPhoto) || bodyType !== initialBodyType;
+
+const isAvatarLimitReached =
+  avatarUsage !== null && avatarUsage.remaining <= 0;
+
+const isContinueDisabled =
+  isSaving ||
+  isUploadingPhoto ||
+  isGeneratingAvatar ||
+  (shouldGenerateAvatar && isAvatarLimitReached);
 
   return (
     <main
@@ -503,7 +535,7 @@ setIsGeneratingAvatar(false);
         onClick={() =>
           document.getElementById("onboardingPhotoInput")?.click()
         }
-        disabled={isUploadingPhoto || isGeneratingAvatar}
+        disabled={isUploadingPhoto || isGeneratingAvatar || isAvatarLimitReached}
         style={{
           height: "52px",
           padding: "0 22px",
@@ -513,15 +545,17 @@ setIsGeneratingAvatar(false);
           color: "#fff",
           fontWeight: 800,
           cursor:
-            isUploadingPhoto || isGeneratingAvatar ? "not-allowed" : "pointer",
-          opacity: isUploadingPhoto || isGeneratingAvatar ? 0.7 : 1,
+            isUploadingPhoto || isGeneratingAvatar || isAvatarLimitReached ? "not-allowed" : "pointer",
+          opacity: isUploadingPhoto || isGeneratingAvatar || isAvatarLimitReached ? 0.7 : 1,
         }}
       >
         {isUploadingPhoto
-          ? "Uploading photo..."
-          : selectedPhoto
-          ? "Choose another photo"
-          : "Upload photo"}
+  ? "Uploading photo..."
+  : isAvatarLimitReached
+  ? "Avatar limit reached"
+  : selectedPhoto
+  ? "Choose another photo"
+  : "Upload photo"}
       </button>
 
       <p
@@ -536,6 +570,22 @@ setIsGeneratingAvatar(false);
           ? "Photo uploaded ✓"
           : "Your photo is required before creating an avatar."}
       </p>
+      {avatarUsage ? (
+  <p
+    style={{
+      margin: "8px 0 0",
+      color: avatarUsage.remaining > 0 ? "#7a6a60" : "#8a2f2f",
+      fontSize: "13px",
+      fontWeight: 700,
+    }}
+  >
+    {avatarUsage.remaining > 0
+      ? `You have ${avatarUsage.remaining} avatar ${
+          avatarUsage.remaining === 1 ? "generation" : "generations"
+        } left this month.`
+      : "You’ve reached your monthly avatar generation limit."}
+  </p>
+) : null}
     </div>
   </div>
 </section>
@@ -602,17 +652,17 @@ setIsGeneratingAvatar(false);
 <button
   type="button"
   onClick={handleContinue}
-  disabled={isSaving || isUploadingPhoto || isGeneratingAvatar}
+  disabled={isContinueDisabled}
   style={{
     marginTop: "8px",
     height: "58px",
     borderRadius: "14px",
     border: "none",
-    background: isSaving || isUploadingPhoto || isGeneratingAvatar ? "#8f867e" : "#a87445",
+    background: isContinueDisabled ? "#8f867e" : "#a87445",
     color: "#fff",
     fontSize: "18px",
     fontWeight: 700,
-    cursor: isSaving || isUploadingPhoto || isGeneratingAvatar ? "not-allowed" : "pointer",
+    cursor: isContinueDisabled ? "not-allowed" : "pointer",
   }}
 >
   {isGeneratingAvatar
@@ -624,16 +674,37 @@ setIsGeneratingAvatar(false);
   : "Continue →"}
 </button>
 
-              <p
-                style={{
-                  margin: 0,
-                  textAlign: "center",
-                  color: "#8a7667",
-                  fontSize: "14px",
-                }}
-              >
-                You can change this later
-              </p>
+              {isGeneratingAvatar ? (
+  <div
+    style={{
+      margin: "0 auto",
+      maxWidth: "520px",
+      background: "rgba(168, 116, 69, 0.1)",
+      border: "1px solid rgba(168, 116, 69, 0.22)",
+      borderRadius: "16px",
+      padding: "16px 18px",
+      textAlign: "center",
+      color: "#5c5248",
+      fontSize: "14px",
+      lineHeight: 1.6,
+    }}
+  >
+    <strong style={{ color: "#2e2a25" }}>Creating your avatar...</strong>
+    <br />
+    This may take up to 60 seconds. Please keep this page open.
+  </div>
+) : (
+  <p
+    style={{
+      margin: 0,
+      textAlign: "center",
+      color: "#8a7667",
+      fontSize: "14px",
+    }}
+  >
+    You can change this later
+  </p>
+)}
             </div>
           </section>
         </div>

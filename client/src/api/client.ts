@@ -44,9 +44,6 @@ export async function uploadAvatarPhoto(userId: string, file: File) {
 
   const url = `${API_BASE}/api/avatar-photo/user/${userId}/upload-photo`;
 
-  console.log("UPLOAD URL:", url);
-  console.log("UPLOAD USER ID:", userId);
-
   const res = await fetch(url, {
     method: "POST",
     body: formData,
@@ -66,9 +63,6 @@ export async function uploadAvatarPhoto(userId: string, file: File) {
 
 export async function createAvatarGeneration(userId: string) {
   const url = `${API_BASE}/api/avatar-generations/user/${userId}`;
-
-  console.log("CREATE AVATAR URL:", url);
-  console.log("CREATE AVATAR USER ID:", userId);
 
   const res = await fetch(url, {
     method: "POST",
@@ -127,6 +121,21 @@ export function buildAvatarImageUrl(imagePath: string) {
   }
 
   return `${API_BASE}${imagePath}`;
+}
+
+export async function getAvatarUsage(userId: string) {
+  const response = await fetch(`${API_BASE}/api/avatar-generations/user/${userId}/usage`);
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new Error(errorData?.error || "Failed to load avatar usage.");
+  }
+
+  return response.json() as Promise<{
+    used: number;
+    limit: number;
+    remaining: number;
+  }>;
 }
 
 export async function getProfile(userId: string) {

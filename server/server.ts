@@ -27,8 +27,6 @@ app.use(
   })
 );
 
-console.log("DB URL starts with:", process.env.DATABASE_URL?.slice(0, 35));
-
 app.use(express.json());
 
 app.use(express.static(path.resolve(process.cwd(), "public")));
@@ -50,7 +48,6 @@ app.get("/api/dbcheck", async (_req, res) => {
 (async () => {
   try {
     const now = await db.ping();
-    console.log("✅ DB connected:", now);
   } catch (e) {
     console.error("❌ DB connect failed:", e);
   }

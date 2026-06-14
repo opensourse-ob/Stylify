@@ -181,17 +181,6 @@ if (!currentUserId) {
 
     const list = allItems.filter(passes);
 
-    console.log("[filter] style:", style, "season:", season, {
-      total: allItems.length,
-      matched: list.length,
-      byCat: {
-        top: list.filter((i) => i.category === "top").length,
-        bottom: list.filter((i) => i.category === "bottom").length,
-        outerwear: list.filter((i) => i.category === "outerwear").length,
-        shoes: list.filter((i) => i.category === "shoes").length,
-      },
-    });
-
     return filters.limit ? list.slice(0, filters.limit) : list;
   }, [allItems, filters]);
 

@@ -7,7 +7,6 @@ interface Props {
 }
 
 export default function OutfitGrid({ items = [], onSelect }: Props) {
-  console.log("OutfitGrid items:", items);
 
     if (items.length === 0) {
     return <p style={{ color: "white" }}>No items found</p>;
