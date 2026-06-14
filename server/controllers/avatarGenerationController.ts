@@ -29,6 +29,7 @@ interface AvatarGenerationController {
   getAvatarById: RequestHandler;
   getLatestAvatarByUserId: RequestHandler;
   generateAvatarFromPhoto: RequestHandler;
+  getAvatarUsage: RequestHandler;
 }
 
 const avatarGenerationController = {} as AvatarGenerationController;
@@ -184,6 +185,34 @@ avatarGenerationController.getLatestAvatarByUserId = async (
     return res.status(200).json(avatar);
   } catch (error) {
     return next({ log: `getLatestAvatarByUserId: ${error}`, status: 500, message: { err: "Failed to fetch avatar" } });
+  }
+};
+
+avatarGenerationController.getAvatarUsage = async (
+  req: Request, res: Response, next: NextFunction
+) => {
+  try {
+    const userId = req.params.userId;
+
+    if (!userId || Array.isArray(userId)) {
+      return res.status(400).json({ error: "Invalid user id" });
+    }
+
+    const used = await countAvatarGenerationsThisMonth(userId);
+    const limit = 3;
+    const remaining = Math.max(limit - used, 0);
+
+    return res.status(200).json({
+      used,
+      limit,
+      remaining,
+    });
+  } catch (error) {
+    return next({
+      log: `getAvatarUsage: ${error}`,
+      status: 500,
+      message: { err: "Failed to get avatar usage" },
+    });
   }
 };
 

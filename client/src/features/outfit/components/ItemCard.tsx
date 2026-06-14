@@ -15,8 +15,6 @@ export default function ItemCard({ item, onSelect }: Props) {
   // чтобы не писать каждый раз item.name, item.image, item.category
   const { name, image, category } = item;
 
-  // Возвращаем JSX — визуальную часть компонента
-  console.log("ItemCard image:", item.image);
 return (
   <div
     style={{
