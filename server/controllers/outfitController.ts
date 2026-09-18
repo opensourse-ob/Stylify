@@ -23,10 +23,11 @@ async function pickByCategory(
   opts: { style: string; season: string | null; limit: number }
 ) {
   const { style, season, limit } = opts;
+  const normalizedSeason = season?.toLowerCase() ?? "all";
   const { rows } = await pool.query(BASE_SQL, [
     category,
     style.toLowerCase(),
-    season.toLowerCase(),
+    normalizedSeason,
     limit,
   ]);
   return rows;
