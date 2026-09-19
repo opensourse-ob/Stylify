@@ -123,15 +123,15 @@ test("ownership rejects a mismatched caller-supplied user ID", async () => {
 test("photo controller queries by the verified UUID", async () => {
   let queryParams: unknown[] | undefined;
   const handler = createAvatarPhotoUploadHandler({
-    async query(_text, params) {
-      queryParams = params;
+    async query(text, params) {
+      if (text.includes("UPDATE profiles")) queryParams = params;
       return { rows: [{}] };
     },
   });
   const req = {
     authUserId: VERIFIED_USER_ID,
     params: { userId: "untrusted-value" },
-    file: { filename: "reference.png" },
+    file: { filename: "reference.png", path: "/managed/reference.png" },
   } as unknown as Request;
   const { response, state } = responseMock();
   await handler(req, response, (() => undefined) as NextFunction);
