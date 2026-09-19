@@ -4,6 +4,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { toFile } from "openai/uploads";
 import openai from "../lib/openai";
+import { getLatestReadyAvatarGeneration } from "./latestAvatarGeneration";
 
 import type {
   AvatarGeneration,
@@ -12,6 +13,9 @@ import type {
 } from "../types/avatarGeneration";
 
 type BodyType = "rectangle" | "pear" | "hourglass" | "apple";
+
+export const OPENAI_IMAGE_MODEL =
+  process.env.OPENAI_IMAGE_MODEL || "gpt-image-1.5";
 
 function getBodyDescription(bodyType: BodyType) {
   switch (bodyType) {
@@ -199,7 +203,7 @@ export async function generateAvatarFromPhoto({
   });
 
   const result = await openai.images.edit({
-  model: "gpt-image-1.5",
+  model: OPENAI_IMAGE_MODEL,
   image: photoFile,
   prompt: buildFullBodyAvatarPrompt(bodyType),
   size: "1024x1536",
@@ -269,15 +273,7 @@ export async function getAvatarGenerationByIdForUser(
 }
 
 export async function getLatestAvatarGenerationByUserProfileId(userProfileId: string) {
-  const result = await db.query(
-    `SELECT * FROM avatar_generations
-     WHERE user_profile_id = $1
-     ORDER BY created_at DESC
-     LIMIT 1`,
-    [userProfileId]
-  );
-
-  return result.rows[0] ?? null;
+  return getLatestReadyAvatarGeneration(db, userProfileId);
 }
 
 export async function updateAvatarGenerationById(

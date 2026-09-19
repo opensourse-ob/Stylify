@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { getSignupNextStep } from '../services/signupFlow'
 
 export default function SignupPage() {
   const { signUp } = useAuth()
@@ -19,14 +20,16 @@ export default function SignupPage() {
     setLoading(true)
 
     try {
-      await signUp(email, password)
-      setSuccessMessage('Account created. Now sign in.')
+      const session = await signUp(email, password)
       setEmail('')
       setPassword('')
 
-      setTimeout(() => {
-        navigate('/login')
-      }, 800)
+      if (getSignupNextStep(session) === 'email-confirmation') {
+        setSuccessMessage('Check your email to confirm your account, then sign in.')
+      } else {
+        setSuccessMessage('Account created. Preparing your style profile...')
+        navigate('/onboarding', { replace: true })
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Sign up failed')
     } finally {

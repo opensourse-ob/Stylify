@@ -1,14 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
-  saveOnboardingProfile,
+  saveOnboardingProgress,
   uploadAvatarPhoto,
   createAvatarGeneration,
   generateAvatarFromPhoto,
   getLatestAvatarGeneration,
-  saveAvatarRecord, getProfile, getStylePreferences, getAvatarUsage
+  saveAvatarRecord, getProfile, getStylePreferences, getAvatarUsage,
+  syncStylePreferences, markOnboardingComplete
 } from "../api/client";
+import { runOnboardingWorkflow } from "../services/onboardingWorkflow";
 
 const bodyTypes = [
   { label: "Hourglass", value: "hourglass", icon: "⌛" },
@@ -62,6 +64,7 @@ const isEditMode = location.search.includes("mode=edit");
 
   const [errorMessage, setErrorMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const submissionInProgress = useRef(false);
 
   useEffect(() => {
   async function loadExistingProfile() {
@@ -137,6 +140,8 @@ useEffect(() => {
   };
 
   async function handleContinue() {
+  if (submissionInProgress.current) return;
+
   if (!user?.id) {
     setErrorMessage("User session was not found. Please sign in again.");
     return;
@@ -168,51 +173,62 @@ useEffect(() => {
 }
 
   setErrorMessage("");
+  submissionInProgress.current = true;
   setIsSaving(true);
+  setIsGeneratingAvatar(shouldGenerateAvatar);
 
   try {
-  await saveOnboardingProfile(user.id, {
-    display_name: displayName.trim(),
-    body_type: bodyType,
-    fit_preference: fitPreference,
-    styles: selectedStyles,
-  });
+  await runOnboardingWorkflow(
+    {
+      displayName: displayName.trim(),
+      bodyType,
+      fitPreference,
+      styles: selectedStyles,
+    },
+    {
+      async saveProgress(progress) {
+        await saveOnboardingProgress(user.id, {
+          display_name: progress.displayName,
+          body_type: progress.bodyType,
+          fit_preference: progress.fitPreference,
+        });
+      },
+      async syncStyles(styles) {
+        await syncStylePreferences(user.id, styles);
+      },
+      async generateAndPersistAvatar() {
+        if (!shouldGenerateAvatar) return;
 
-  const shouldGenerateAvatar =
-  !isEditMode || Boolean(selectedPhoto) || bodyType !== initialBodyType;
-
-if (shouldGenerateAvatar) {
-  setIsGeneratingAvatar(true);
-
-  const avatarBodyType =
-    bodyType === "rectangle" ||
-    bodyType === "pear" ||
-    bodyType === "hourglass" ||
-    bodyType === "apple"
-      ? bodyType
-      : "rectangle";
-
-  const created = await createAvatarGeneration(user.id);
-
-  await generateAvatarFromPhoto(created.id, avatarBodyType);
-
-  const latestAvatar = await getLatestAvatarGeneration(user.id);
-
-  if (latestAvatar?.image_url) {
-    await saveAvatarRecord(user.id, latestAvatar.image_url);
-  }
-}
+        const avatarBodyType =
+          bodyType === "rectangle" ||
+          bodyType === "pear" ||
+          bodyType === "hourglass" ||
+          bodyType === "apple"
+            ? bodyType
+            : "rectangle";
+        const created = await createAvatarGeneration(user.id);
+        await generateAvatarFromPhoto(created.id, avatarBodyType);
+        const latestAvatar = await getLatestAvatarGeneration(user.id);
+        if (!latestAvatar?.image_url) {
+          throw new Error("Generated avatar was not available");
+        }
+        await saveAvatarRecord(user.id, latestAvatar.image_url);
+      },
+      async markComplete() {
+        await markOnboardingComplete(user.id);
+      },
+    }
+  );
 
 navigate("/app");
 
 } catch (error) {
     console.error(error);
-    setErrorMessage(
-      error instanceof Error ? error.message : "Failed to save onboarding profile."
-    );
+    setErrorMessage("We couldn’t finish onboarding. Your saved progress is safe; please try again.");
   } finally {
+    submissionInProgress.current = false;
     setIsSaving(false);
-setIsGeneratingAvatar(false);
+    setIsGeneratingAvatar(false);
 
   }
 }
