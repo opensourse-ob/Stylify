@@ -11,9 +11,7 @@ dotenv.config({ path: path.resolve(process.cwd(), "../.env") });
 import db from "./db/connect";
 
 import outfitRoutes from "./routes/outfitRoutes";
-import userRouter from "./routes/userRoutes";
 import itemRoutes from "./routes/itemRoutes";
-import userProfileRoutes from "./routes/userProfileRoutes";
 import avatarGenerationRoutes from "./routes/avatarGenerationRoutes";
 import avatarPhotoRoutes from "./routes/avatarPhotoRoutes"
 
@@ -53,10 +51,10 @@ app.get("/api/dbcheck", async (_req, res) => {
   }
 })();
 
-app.use("/api/users", userRouter);
+// Legacy integer-ID user/profile routes are intentionally disabled pending
+// legacy-data migration. No user-measurements HTTP route is mounted.
 app.use("/api/outfits", outfitRoutes);
 app.use("/api/items", itemRoutes);
-app.use("/api/user-profiles", userProfileRoutes);
 app.use("/api/avatar-generations", avatarGenerationRoutes);
 app.use("/api/avatar-photo", avatarPhotoRoutes);
 
