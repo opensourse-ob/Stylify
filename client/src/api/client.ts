@@ -1,4 +1,6 @@
 import { supabase } from "../lib/supabase";
+import { ensureProfile } from "../services/profileRecovery";
+import { normalizeStyleSelection } from "../services/onboardingWorkflow";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -147,21 +149,21 @@ export async function getAvatarUsage(userId: string) {
   }>;
 }
 
-export async function getProfile(userId: string) {
+async function readProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", userId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     throw error;
   }
 
   return data;
-};
+}
 
-export async function createProfile(userId: string) {
+async function createProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
     .insert({
@@ -175,7 +177,19 @@ export async function createProfile(userId: string) {
   }
 
   return data;
-};
+}
+
+export async function getProfile(userId: string) {
+  const { data, error } = await supabase.auth.getSession();
+  const sessionUserId = data.session?.user.id;
+  if (error || !sessionUserId) throw new Error("Authentication required");
+  if (sessionUserId !== userId) throw new Error("Profile access is forbidden");
+
+  return ensureProfile(sessionUserId, {
+    read: readProfile,
+    create: createProfile,
+  });
+}
 
 export async function updateProfile(
   userId: string,
@@ -200,7 +214,7 @@ export async function updateProfile(
   return data;
 };
 
-export async function saveStylePreferences(userId: string, styles: string[]) {
+async function upsertStylePreferences(userId: string, styles: string[]) {
   const rows = styles.map((style) => ({
     user_id: userId,
     style,
@@ -208,7 +222,7 @@ export async function saveStylePreferences(userId: string, styles: string[]) {
 
   const { data, error } = await supabase
     .from("user_style_preferences")
-    .insert(rows)
+    .upsert(rows, { onConflict: "user_id,style", ignoreDuplicates: true })
     .select();
 
   if (error) {
@@ -229,41 +243,52 @@ export async function getStylePreferences(userId: string) {
   return (data ?? []).map((row) => row.style);
 }
 
-export async function deleteStylePreferences(userId: string) {
+async function deleteStylePreferences(userId: string, styles: string[]) {
+  if (styles.length === 0) return;
   const { error } = await supabase
     .from("user_style_preferences")
     .delete()
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .in("style", styles);
 
   if (error) {
     throw error;
   }
-};
+}
 
-export async function saveOnboardingProfile(
+export async function syncStylePreferences(userId: string, styles: string[]) {
+  const selectedStyles = normalizeStyleSelection(styles);
+  if (selectedStyles.length === 0) {
+    throw new Error("At least one style preference is required");
+  }
+
+  const existingStyles = await getStylePreferences(userId);
+  await upsertStylePreferences(userId, selectedStyles);
+
+  const selected = new Set(selectedStyles);
+  const stylesToDelete = existingStyles.filter((style) => !selected.has(style));
+  await deleteStylePreferences(userId, stylesToDelete);
+}
+
+export async function saveOnboardingProgress(
   userId: string,
   data: {
     display_name: string;
     body_type: string;
     fit_preference: string;
-    styles: string[];
   }
 ) {
-  const updatedProfile = await updateProfile(userId, {
+  return updateProfile(userId, {
     display_name: data.display_name,
     body_type: data.body_type,
     fit_preference: data.fit_preference,
-    onboarding_completed: true,
+    onboarding_completed: false,
   });
+}
 
-  await deleteStylePreferences(userId);
-
-  if (data.styles.length > 0) {
-    await saveStylePreferences(userId, data.styles);
-  }
-
-  return updatedProfile;
-};
+export async function markOnboardingComplete(userId: string) {
+  return updateProfile(userId, { onboarding_completed: true });
+}
 
 export async function saveAvatarRecord(userId: string, imageUrl: string) {
   const { data, error } = await supabase

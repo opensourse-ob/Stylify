@@ -7,7 +7,7 @@ import {
   getAvatarGenerationByIdForUser,
   getLatestAvatarGenerationByUserProfileId,
   updateAvatarGenerationById,
-  generateAvatarFromPhoto, countAvatarGenerationsThisMonth
+  generateAvatarFromPhoto, countAvatarGenerationsThisMonth, OPENAI_IMAGE_MODEL
 } from "../services/avatarGenerationService";
 
 import { getUserProfileByUserId } from "../services/userProfileService";
@@ -50,7 +50,7 @@ avatarGenerationController.createAvatar = async (
     const avatar = await createAvatarGeneration({
       userProfileId: profile.id,
       promptVersion: "v1",
-      model: "deterministic-v1",
+      model: OPENAI_IMAGE_MODEL,
       status: "pending",
       imageUrl: null,
       layoutPreset: mapBodyShapeToLayoutPreset(profile.body_shape),
@@ -123,7 +123,7 @@ if (monthlyGenerationCount > 3) {
       profile.reference_photo_url.replace(/^\//, "")
     );
 
-    await updateAvatarGenerationById(avatarId, userId, { status: "processing" as any });
+    await updateAvatarGenerationById(avatarId, userId, { status: "processing" });
 
     const generated = await generateAvatarFromPhoto({
       generationId: avatarId,
@@ -144,7 +144,7 @@ if (monthlyGenerationCount > 3) {
 
   } catch (error) {
     if (ownedAvatarId !== null && ownedUserId !== null) {
-      await updateAvatarGenerationById(ownedAvatarId, ownedUserId, { status: "failed" as any }).catch(() => {});
+      await updateAvatarGenerationById(ownedAvatarId, ownedUserId, { status: "failed" }).catch(() => {});
     }
     return next({ log: `generateAvatarFromPhoto: ${error}`, status: 500, message: { err: String(error) } });
   }
