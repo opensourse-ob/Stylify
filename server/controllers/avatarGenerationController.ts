@@ -4,13 +4,14 @@ import type { Request, Response, NextFunction, RequestHandler } from "express";
 
 import {
   createAvatarGeneration,
-  getAvatarGenerationById,
+  getAvatarGenerationByIdForUser,
   getLatestAvatarGenerationByUserProfileId,
   updateAvatarGenerationById,
   generateAvatarFromPhoto, countAvatarGenerationsThisMonth
 } from "../services/avatarGenerationService";
 
 import { getUserProfileByUserId } from "../services/userProfileService";
+import { createAvatarImageHandler } from "./avatarImageHandler";
 
 type BodyType = "rectangle" | "pear" | "hourglass" | "apple";
 
@@ -30,6 +31,7 @@ interface AvatarGenerationController {
   getLatestAvatarByUserId: RequestHandler;
   generateAvatarFromPhoto: RequestHandler;
   getAvatarUsage: RequestHandler;
+  getAvatarImage: RequestHandler;
 }
 
 const avatarGenerationController = {} as AvatarGenerationController;
@@ -38,12 +40,8 @@ avatarGenerationController.createAvatar = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
-
-    const userId = req.params.userId;
-
-if (!userId || Array.isArray(userId)) {
-  return res.status(400).json({ error: "Invalid user id" });
-}
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
 
     const profile = await getUserProfileByUserId(userId);
     if (!profile) {
@@ -66,7 +64,12 @@ if (!userId || Array.isArray(userId)) {
 avatarGenerationController.generateAvatarFromPhoto = async (
   req: Request, res: Response, next: NextFunction
 ) => {
+  let ownedAvatarId: number | null = null;
+  let ownedUserId: string | null = null;
   try {
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
+
     const avatarId = Number(req.params.id);
     if (!Number.isFinite(avatarId) || avatarId <= 0) {
       return res.status(400).json({ error: "Invalid avatar generation id" });
@@ -77,10 +80,12 @@ avatarGenerationController.generateAvatarFromPhoto = async (
       return res.status(400).json({ error: "Invalid bodyType. Must be: rectangle | pear | hourglass | apple" });
     }
 
-    const avatar = await getAvatarGenerationById(avatarId);
+    const avatar = await getAvatarGenerationByIdForUser(avatarId, userId);
     if (!avatar) {
       return res.status(404).json({ error: "Avatar generation not found" });
     }
+    ownedAvatarId = avatarId;
+    ownedUserId = userId;
 
     const profileResult = await db.query(
   `
@@ -90,7 +95,7 @@ avatarGenerationController.generateAvatarFromPhoto = async (
     FROM profiles
     WHERE id = $1
   `,
-  [avatar.user_profile_id]
+  [userId]
 );
 
 const profile = profileResult.rows[0];
@@ -104,7 +109,7 @@ const profile = profileResult.rows[0];
     };
 
     const monthlyGenerationCount = await countAvatarGenerationsThisMonth(
-  avatar.user_profile_id
+  userId
 );
 
 if (monthlyGenerationCount > 3) {
@@ -118,7 +123,7 @@ if (monthlyGenerationCount > 3) {
       profile.reference_photo_url.replace(/^\//, "")
     );
 
-    await updateAvatarGenerationById(avatarId, { status: "processing" as any });
+    await updateAvatarGenerationById(avatarId, userId, { status: "processing" as any });
 
     const generated = await generateAvatarFromPhoto({
       generationId: avatarId,
@@ -126,7 +131,7 @@ if (monthlyGenerationCount > 3) {
       bodyType,
     });
 
-    const updated = await updateAvatarGenerationById(avatarId, {
+    const updated = await updateAvatarGenerationById(avatarId, userId, {
       status: "ready",
       imageUrl: generated.imageUrl,
       layoutPreset: avatar.layout_preset,
@@ -138,9 +143,8 @@ if (monthlyGenerationCount > 3) {
     });
 
   } catch (error) {
-    const avatarId = Number(req.params.id);
-    if (Number.isFinite(avatarId)) {
-      await updateAvatarGenerationById(avatarId, { status: "failed" as any }).catch(() => {});
+    if (ownedAvatarId !== null && ownedUserId !== null) {
+      await updateAvatarGenerationById(ownedAvatarId, ownedUserId, { status: "failed" as any }).catch(() => {});
     }
     return next({ log: `generateAvatarFromPhoto: ${error}`, status: 500, message: { err: String(error) } });
   }
@@ -150,11 +154,14 @@ avatarGenerationController.getAvatarById = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
+
     const avatarId = Number(req.params.id);
     if (!Number.isFinite(avatarId) || avatarId <= 0) {
       return res.status(400).json({ error: "Invalid avatar generation id" });
     }
-    const avatar = await getAvatarGenerationById(avatarId);
+    const avatar = await getAvatarGenerationByIdForUser(avatarId, userId);
     if (!avatar) {
       return res.status(404).json({ error: "Avatar generation not found" });
     }
@@ -168,11 +175,8 @@ avatarGenerationController.getLatestAvatarByUserId = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
-    const userId = req.params.userId;
-
-    if (!userId || Array.isArray(userId)) {
-      return res.status(400).json({ error: "Invalid user id" });
-    }
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
     
     const profile = await getUserProfileByUserId(userId);
     if (!profile) {
@@ -192,11 +196,8 @@ avatarGenerationController.getAvatarUsage = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
-    const userId = req.params.userId;
-
-    if (!userId || Array.isArray(userId)) {
-      return res.status(400).json({ error: "Invalid user id" });
-    }
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
 
     const used = await countAvatarGenerationsThisMonth(userId);
     const limit = 3;
@@ -215,5 +216,9 @@ avatarGenerationController.getAvatarUsage = async (
     });
   }
 };
+
+avatarGenerationController.getAvatarImage = createAvatarImageHandler({
+  findAvatar: getAvatarGenerationByIdForUser,
+});
 
 export default avatarGenerationController;

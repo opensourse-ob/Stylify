@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from "express";
+import type { Request, Response } from "express";
 import { pool } from "../db/connect";
 
 const BASE_SQL = `
@@ -35,18 +35,12 @@ async function pickByCategory(
 
 export async function getOutfit(
   req: Request,
-  res: Response,
-  next: NextFunction
+  res: Response
 ) {
   try {
-    const userId = Number(req.query.userId ?? req.body.userId);
     const style = String(req.query.style ?? req.body.style ?? "any");
     const season = String(req.query.season ?? req.body.season ?? "all");
     const limitPerCategory = Number(req.query.limit ?? 3);
-
-    if (!Number.isFinite(userId)) {
-      return res.status(400).json({ error: "invalid userId" });
-    }
 
     const category = ["tops", "bottoms", "outerwear", "shoes"];
 

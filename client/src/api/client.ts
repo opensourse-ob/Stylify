@@ -3,7 +3,6 @@ import { supabase } from "../lib/supabase";
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 type GetOutfitSimpleParams = {
-  userId: number;
   style: string;
   season: string;
   limit?: number;
@@ -11,7 +10,6 @@ type GetOutfitSimpleParams = {
 
 export async function getOutfitSimple(params: GetOutfitSimpleParams) {
   const q = new URLSearchParams({
-    userId: String(params.userId),
     style: params.style || "any",
     season: params.season || "all",
     ...(params.limit ? { limit: String(params.limit) } : {}),
@@ -26,8 +24,29 @@ export async function getOutfitSimple(params: GetOutfitSimpleParams) {
   return res.json();
 }
 
+async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const { data, error } = await supabase.auth.getSession();
+  const accessToken = data.session?.access_token;
+
+  if (error || !accessToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
+
+  const response = await fetch(input, { ...init, headers });
+  if (response.status === 401) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  if (response.status === 403) {
+    throw new Error("You do not have permission to access this resource.");
+  }
+  return response;
+}
+
 export async function getLatestAvatarGeneration(userId: string) {
-  const res = await fetch(
+  const res = await authenticatedFetch(
     `${API_BASE}/api/avatar-generations/user/${userId}/latest`
   );
 
@@ -44,18 +63,13 @@ export async function uploadAvatarPhoto(userId: string, file: File) {
 
   const url = `${API_BASE}/api/avatar-photo/user/${userId}/upload-photo`;
 
-  const res = await fetch(url, {
+  const res = await authenticatedFetch(url, {
     method: "POST",
     body: formData,
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-
-    console.error("uploadAvatarPhoto response status:", res.status);
-    console.error("uploadAvatarPhoto response body:", errorText);
-
-    throw new Error(`uploadAvatarPhoto failed: ${res.status} ${errorText}`);
+    throw new Error(`Photo upload failed: ${res.status}`);
   }
 
   return res.json();
@@ -64,17 +78,12 @@ export async function uploadAvatarPhoto(userId: string, file: File) {
 export async function createAvatarGeneration(userId: string) {
   const url = `${API_BASE}/api/avatar-generations/user/${userId}`;
 
-  const res = await fetch(url, {
+  const res = await authenticatedFetch(url, {
     method: "POST",
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-
-    console.error("createAvatarGeneration response status:", res.status);
-    console.error("createAvatarGeneration response body:", errorText);
-
-    throw new Error(`createAvatarGeneration failed: ${res.status} ${errorText}`);
+    throw new Error(`Avatar creation failed: ${res.status}`);
   }
 
   return res.json();
@@ -84,7 +93,7 @@ export async function generateAvatarFromPhoto(
   avatarId: number,
   bodyType: "rectangle" | "pear" | "hourglass" | "apple"
 ) {
-  const res = await fetch(
+  const res = await authenticatedFetch(
     `${API_BASE}/api/avatar-generations/${avatarId}/generate-from-photo`,
     {
       method: "POST",
@@ -113,18 +122,18 @@ export async function generateAvatarFromPhoto(
   return res.json();
 }
 
-export function buildAvatarImageUrl(imagePath: string) {
-  if (!imagePath) return "";
-
-  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) {
-    return imagePath;
+export async function getAvatarImageObjectUrl(avatarId: number) {
+  const response = await authenticatedFetch(
+    `${API_BASE}/api/avatar-generations/${avatarId}/image`
+  );
+  if (!response.ok) {
+    throw new Error(`Avatar image request failed: ${response.status}`);
   }
-
-  return `${API_BASE}${imagePath}`;
+  return URL.createObjectURL(await response.blob());
 }
 
 export async function getAvatarUsage(userId: string) {
-  const response = await fetch(`${API_BASE}/api/avatar-generations/user/${userId}/usage`);
+  const response = await authenticatedFetch(`${API_BASE}/api/avatar-generations/user/${userId}/usage`);
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);

@@ -1,21 +1,14 @@
-import { Router } from "express";
 import avatarGenerationController from "../controllers/avatarGenerationController";
+import {
+  requireMatchingUserId,
+  requireSupabaseAuth,
+} from "../middleware/requireSupabaseAuth";
+import { createAvatarGenerationRoutes } from "./createAvatarGenerationRoutes";
 
-const router = Router();
-
-// Создать запись аватара
-router.post("/user/:userId", avatarGenerationController.createAvatar);
-
-// Сгенерировать аватар из фото
-router.post("/:id/generate-from-photo", avatarGenerationController.generateAvatarFromPhoto);
-
-// Последний аватар юзера
-router.get("/user/:userId/latest", avatarGenerationController.getLatestAvatarByUserId);
-
-// Usage limit for avatar generations
-router.get("/user/:userId/usage", avatarGenerationController.getAvatarUsage);
-
-// Получить по id — всегда последним
-router.get("/:id", avatarGenerationController.getAvatarById);
+const router = createAvatarGenerationRoutes({
+  controller: avatarGenerationController,
+  authenticate: requireSupabaseAuth,
+  authorizeUserId: requireMatchingUserId,
+});
 
 export default router;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  buildAvatarImageUrl,
+  getAvatarImageObjectUrl,
   getLatestAvatarGeneration,
   getOutfitSimple,
   getProfile,
@@ -87,6 +87,7 @@ if (!currentUserId) {
 
   useEffect(() => {
   let isMounted = true;
+  let avatarObjectUrl: string | null = null;
 
   async function loadLatestAvatar() {
     if (!currentUserId) return;
@@ -96,9 +97,15 @@ if (!currentUserId) {
 
       if (!isMounted) return;
 
-     if (latest?.image_url) {
-  setAvatarUrl(`${buildAvatarImageUrl(latest.image_url)}?t=${Date.now()}`);
-}
+      if (latest?.id && latest?.image_url) {
+        const objectUrl = await getAvatarImageObjectUrl(latest.id);
+        if (!isMounted) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        avatarObjectUrl = objectUrl;
+        setAvatarUrl(objectUrl);
+      }
     } catch (err) {
       console.error("Failed to load latest avatar:", err);
     }
@@ -108,6 +115,7 @@ if (!currentUserId) {
 
   return () => {
     isMounted = false;
+    if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
   };
 }, [currentUserId]);
 
@@ -118,7 +126,6 @@ if (!currentUserId) {
 
   useEffect(() => {
     getOutfitSimple({
-      userId: 1,
       style: filters.style,
       season: filters.season,
       limit: filters.limit,

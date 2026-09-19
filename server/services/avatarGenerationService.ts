@@ -255,10 +255,14 @@ export async function createAvatarGeneration(input: AvatarGeneration) {
   return result.rows[0];
 }
 
-export async function getAvatarGenerationById(id: number) {
+export async function getAvatarGenerationByIdForUser(
+  id: number,
+  userProfileId: string
+) {
   const result = await db.query(
-    `SELECT * FROM avatar_generations WHERE id = $1`,
-    [id]
+    `SELECT * FROM avatar_generations
+     WHERE id = $1 AND user_profile_id = $2`,
+    [id, userProfileId]
   );
 
   return result.rows[0] ?? null;
@@ -278,6 +282,7 @@ export async function getLatestAvatarGenerationByUserProfileId(userProfileId: st
 
 export async function updateAvatarGenerationById(
   id: number,
+  userProfileId: string,
   updates: {
     status?: AvatarGenerationStatus;
     imageUrl?: string | null;
@@ -291,9 +296,15 @@ export async function updateAvatarGenerationById(
        image_url     = COALESCE($2, image_url),
        layout_preset = COALESCE($3, layout_preset),
        updated_at    = NOW()
-     WHERE id = $4
+     WHERE id = $4 AND user_profile_id = $5
      RETURNING *`,
-    [updates.status ?? null, updates.imageUrl ?? null, updates.layoutPreset ?? null, id]
+    [
+      updates.status ?? null,
+      updates.imageUrl ?? null,
+      updates.layoutPreset ?? null,
+      id,
+      userProfileId,
+    ]
   );
 
   return result.rows[0] ?? null;
