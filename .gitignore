@@ -6,6 +6,7 @@ dist/
 .DS_Store
 .env
 .env.*
+!.env.example
 
 # Local generated files
 /public/
