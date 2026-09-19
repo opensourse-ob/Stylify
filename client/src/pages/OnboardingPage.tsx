@@ -6,8 +6,7 @@ import {
   uploadAvatarPhoto,
   createAvatarGeneration,
   generateAvatarFromPhoto,
-  getLatestAvatarGeneration,
-  saveAvatarRecord, getProfile, getStylePreferences, getAvatarUsage,
+  getProfile, getStylePreferences, getAvatarUsage,
   syncStylePreferences, markOnboardingComplete
 } from "../api/client";
 import { runOnboardingWorkflow } from "../services/onboardingWorkflow";
@@ -207,12 +206,10 @@ useEffect(() => {
             ? bodyType
             : "rectangle";
         const created = await createAvatarGeneration(user.id);
-        await generateAvatarFromPhoto(created.id, avatarBodyType);
-        const latestAvatar = await getLatestAvatarGeneration(user.id);
-        if (!latestAvatar?.image_url) {
+        const generatedAvatar = await generateAvatarFromPhoto(created.id, avatarBodyType);
+        if (!generatedAvatar?.image_url) {
           throw new Error("Generated avatar was not available");
         }
-        await saveAvatarRecord(user.id, latestAvatar.image_url);
       },
       async markComplete() {
         await markOnboardingComplete(user.id);

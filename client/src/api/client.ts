@@ -289,21 +289,3 @@ export async function saveOnboardingProgress(
 export async function markOnboardingComplete(userId: string) {
   return updateProfile(userId, { onboarding_completed: true });
 }
-
-export async function saveAvatarRecord(userId: string, imageUrl: string) {
-  const { data, error } = await supabase
-    .from("avatars")
-    .insert({
-      user_id: userId,
-      image_url: imageUrl,
-      is_active: true,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
-}
