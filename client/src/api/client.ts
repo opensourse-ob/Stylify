@@ -1,23 +1,22 @@
 import { supabase } from "../lib/supabase";
 import { ensureProfile } from "../services/profileRecovery";
 import { normalizeStyleSelection } from "../services/onboardingWorkflow";
+import { buildCatalogQuery } from "../features/outfit/catalogState";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 type GetOutfitSimpleParams = {
-  style: string;
-  season: string;
+  style: "all" | "casual" | "sport" | "classic";
   limit?: number;
+  signal?: AbortSignal;
 };
 
 export async function getOutfitSimple(params: GetOutfitSimpleParams) {
-  const q = new URLSearchParams({
-    style: params.style || "any",
-    season: params.season || "all",
-    ...(params.limit ? { limit: String(params.limit) } : {}),
+  const query = buildCatalogQuery(params.style, params.limit);
+  const suffix = query ? `?${query}` : "";
+  const res = await fetch(`${API_BASE}/api/outfits/simple${suffix}`, {
+    signal: params.signal,
   });
-
-  const res = await fetch(`${API_BASE}/api/outfits/simple?${q.toString()}`);
 
   if (!res.ok) {
     throw new Error(`getOutfitSimple failed: ${res.status}`);

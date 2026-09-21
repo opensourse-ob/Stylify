@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getAvatarImageObjectUrl,
   getLatestAvatarGeneration,
@@ -9,7 +9,14 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 
-import type { Filters, Item, Slot, SelectedBySlot } from "../features/outfit/types";
+import type { Item, Slot, SelectedBySlot } from "../features/outfit/types";
+import {
+  createLatestRequestGuard,
+  reconcileSelectedItems,
+  STYLE_TABS,
+  styleForTab,
+  type StyleTab,
+} from "../features/outfit/catalogState";
 import Layout from "../shared/ui/Layout";
 import OutfitGrid from "../features/outfit/components/OutfitGrid";
 import OutfitPreview from "../features/outfit/components/OutfitPreview";
@@ -28,14 +35,11 @@ if (!currentUserId) {
 
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [activeStyleTab, setActiveStyleTab] = useState("All");
+  const [activeStyleTab, setActiveStyleTab] = useState<StyleTab>("All");
   const [displayName, setDisplayName] = useState("");
-
-  const [filters, setFilters] = useState<Filters>({
-    style: "any",
-    season: "all",
-    limit: 7,
-  });
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
+  const catalogRequestGuard = useRef(createLatestRequestGuard());
 
   const [selectedBySlot, setSelectedBySlot] = useState<SelectedBySlot>({});
   const [bodyPreset, setBodyPreset] = useState<BodyPreset>("hourglass");
@@ -125,12 +129,18 @@ if (!currentUserId) {
       : arr[Math.floor(Math.random() * arr.length)];
 
   useEffect(() => {
+    const requestId = catalogRequestGuard.current.begin();
+    const controller = new AbortController();
+    setCatalogLoading(true);
+    setCatalogError("");
+
     getOutfitSimple({
-      style: filters.style,
-      season: filters.season,
-      limit: filters.limit,
+      style: styleForTab(activeStyleTab),
+      limit: 7,
+      signal: controller.signal,
     })
       .then((data: any) => {
+        if (!catalogRequestGuard.current.isCurrent(requestId)) return;
         const buckets = ["tops", "bottoms", "outerwear", "shoes"] as const;
 
         const asStringArray = (x: unknown): string[] =>
@@ -163,33 +173,21 @@ if (!currentUserId) {
 
         const dedup = uniqueBy(flat, (i) => `${i.category}__${i.image}`);
         setAllItems(dedup);
+        setSelectedBySlot((selected) => reconcileSelectedItems(selected, dedup));
       })
       .catch((e) => {
-        console.error("API error:", e);
+        if (!catalogRequestGuard.current.isCurrent(requestId) || e?.name === "AbortError") return;
         setAllItems([]);
+        setCatalogError("We couldn’t load the catalog. Please try another tab.");
+      })
+      .finally(() => {
+        if (catalogRequestGuard.current.isCurrent(requestId)) setCatalogLoading(false);
       });
-  }, [filters.style, filters.season, filters.limit]);
 
-  const filteredItems = useMemo(() => {
-    const style = String(filters.style || "any").toLowerCase();
-    const season = String(filters.season || "all").toLowerCase();
+    return () => controller.abort();
+  }, [activeStyleTab]);
 
-    const passes = (it: Item) => {
-      const styles = (it.style_tags ?? []).map((s) => String(s).toLowerCase());
-      const seasons = (it.seasons ?? []).map((s) => String(s).toLowerCase());
-
-      const okStyle =
-        style === "any" || styles.length === 0 || styles.includes(style);
-      const okSeason =
-        season === "all" || seasons.length === 0 || seasons.includes(season);
-
-      return okStyle && okSeason;
-    };
-
-    const list = allItems.filter(passes);
-
-    return filters.limit ? list.slice(0, filters.limit) : list;
-  }, [allItems, filters]);
+  const filteredItems = allItems;
 
   const previewAvatarUrl = avatarUrl ?? "";
 
@@ -325,7 +323,7 @@ if (!currentUserId) {
       borderRadius: "999px",
     }}
   >
-    {["All", "Casual", "Smart", "Chic"].map((tab) => (
+    {STYLE_TABS.map((tab) => (
       <button
         key={tab}
         onClick={() => setActiveStyleTab(tab)}
@@ -416,7 +414,17 @@ if (!currentUserId) {
               }}
             >
               <h3 style={{ margin: "0 0 8px" }}>Catalog</h3>
-              <OutfitGrid items={filteredItems} onSelect={equip} />
+              {catalogLoading ? (
+                <p style={{ color: "#8a6a4f", fontWeight: 700 }}>Loading catalog...</p>
+              ) : catalogError ? (
+                <p style={{ color: "#7a3f36", lineHeight: 1.5 }}>{catalogError}</p>
+              ) : filteredItems.length === 0 ? (
+                <p style={{ color: "#8a6a4f", lineHeight: 1.5 }}>
+                  No items match this style yet.
+                </p>
+              ) : (
+                <OutfitGrid items={filteredItems} onSelect={equip} />
+              )}
             </section>
 
             <section
