@@ -2,14 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import {
   getAvatarImageObjectUrl,
   getLatestAvatarGeneration,
+  getSavedOutfit,
   getOutfitSimple,
   getProfile,
+  listSavedOutfits,
+  saveOutfit,
+  deleteSavedOutfit,
 } from "../api/client";
 
 import { useAuth } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 
 import type { Item, Slot, SelectedBySlot } from "../features/outfit/types";
+import {
+  buildSaveOutfitPayload,
+  prependSavedOutfit,
+  removeSavedOutfit,
+  reopenSavedOutfit,
+  type SavedOutfit,
+} from "../features/outfit/savedOutfits";
 import {
   createLatestRequestGuard,
   reconcileSelectedItems,
@@ -20,8 +31,17 @@ import {
 import Layout from "../shared/ui/Layout";
 import OutfitGrid from "../features/outfit/components/OutfitGrid";
 import OutfitPreview from "../features/outfit/components/OutfitPreview";
+import SavedLooksLibrary from "../features/outfit/components/SavedLooksLibrary";
 import "../styles/index.css";
 import type { BodyPreset } from "../config/bodyPresets";
+
+function operationError(error: unknown, fallback: string) {
+  if (error instanceof Error && (
+    error.message.includes("session has expired") ||
+    error.message.includes("permission")
+  )) return error.message;
+  return fallback;
+}
 
 export default function App() {
 
@@ -40,9 +60,37 @@ if (!currentUserId) {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const catalogRequestGuard = useRef(createLatestRequestGuard());
+  const catalogAbortController = useRef<AbortController | null>(null);
 
   const [selectedBySlot, setSelectedBySlot] = useState<SelectedBySlot>({});
   const [bodyPreset, setBodyPreset] = useState<BodyPreset>("hourglass");
+  const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([]);
+  const [savedListLoading, setSavedListLoading] = useState(true);
+  const [savedListError, setSavedListError] = useState("");
+  const [savingOutfit, setSavingOutfit] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastGeneration = useRef(0);
+  const [openingOutfitId, setOpeningOutfitId] = useState<string | null>(null);
+  const [deletingOutfitIds, setDeletingOutfitIds] = useState<Set<string>>(new Set());
+  const [savedLooksOpen, setSavedLooksOpen] = useState(false);
+
+  function showToast(message: string) {
+    const generation = ++toastGeneration.current;
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToastMessage(message);
+    toastTimer.current = setTimeout(() => {
+      if (toastGeneration.current === generation) {
+        setToastMessage("");
+        toastTimer.current = null;
+      }
+    }, 2800);
+  }
+
+  useEffect(() => () => {
+    toastGeneration.current += 1;
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
 
   useEffect(() => {
   async function loadUserProfile() {
@@ -67,6 +115,23 @@ if (!currentUserId) {
 
   void loadUserProfile();
 }, [currentUserId]);
+
+  useEffect(() => {
+    let active = true;
+    setSavedListLoading(true);
+    setSavedListError("");
+    listSavedOutfits()
+      .then((outfits) => {
+        if (active) setSavedOutfits(outfits);
+      })
+      .catch((error) => {
+        if (active) setSavedListError(operationError(error, "We couldn’t load your saved outfits."));
+      })
+      .finally(() => {
+        if (active) setSavedListLoading(false);
+      });
+    return () => { active = false; };
+  }, [currentUserId]);
 
   const normalizeCategory = (raw: string | undefined, bucket: string) => {
     const v = (raw ?? "").toLowerCase();
@@ -131,6 +196,7 @@ if (!currentUserId) {
   useEffect(() => {
     const requestId = catalogRequestGuard.current.begin();
     const controller = new AbortController();
+    catalogAbortController.current = controller;
     setCatalogLoading(true);
     setCatalogError("");
 
@@ -181,13 +247,25 @@ if (!currentUserId) {
         setCatalogError("We couldn’t load the catalog. Please try another tab.");
       })
       .finally(() => {
-        if (catalogRequestGuard.current.isCurrent(requestId)) setCatalogLoading(false);
+        if (catalogRequestGuard.current.isCurrent(requestId)) {
+          setCatalogLoading(false);
+          if (catalogAbortController.current === controller) {
+            catalogAbortController.current = null;
+          }
+        }
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (catalogAbortController.current === controller) {
+        catalogAbortController.current = null;
+      }
+    };
   }, [activeStyleTab]);
 
   const filteredItems = allItems;
+  const savePayload = buildSaveOutfitPayload(selectedBySlot);
+  const saveDisabled = !savePayload || savedListLoading || savingOutfit;
 
   const previewAvatarUrl = avatarUrl ?? "";
 
@@ -227,6 +305,66 @@ if (!currentUserId) {
     if (s) next.shoes = s;
 
     setSelectedBySlot(next);
+  }
+
+  async function handleSaveOutfit() {
+    if (!savePayload || savedListLoading || savingOutfit) return;
+    setSavingOutfit(true);
+    try {
+      const saved = await saveOutfit(savePayload);
+      setSavedOutfits((outfits) => prependSavedOutfit(outfits, saved));
+      showToast("Look saved.");
+    } catch (error) {
+      showToast(operationError(error, "We couldn’t save this outfit. Please try again."));
+    } finally {
+      setSavingOutfit(false);
+    }
+  }
+
+  async function handleOpenOutfit(outfitId: string): Promise<boolean> {
+    if (openingOutfitId) return false;
+    setOpeningOutfitId(outfitId);
+    try {
+      const saved = await getSavedOutfit(outfitId);
+      const reopened = reopenSavedOutfit(saved);
+      catalogAbortController.current?.abort();
+      catalogAbortController.current = null;
+      catalogRequestGuard.current.begin();
+      setCatalogLoading(false);
+      setSelectedBySlot(reopened.selected);
+      showToast(
+        reopened.unavailableSlots.length > 0
+          ? "Some saved items are no longer available. The remaining items were opened."
+          : "Saved look opened."
+      );
+      setSavedLooksOpen(false);
+      return true;
+    } catch (error) {
+      showToast(operationError(error, "We couldn’t open this outfit. Please try again."));
+      return false;
+    } finally {
+      setOpeningOutfitId(null);
+    }
+  }
+
+  async function handleDeleteOutfit(outfitId: string): Promise<boolean> {
+    if (deletingOutfitIds.has(outfitId)) return false;
+    setDeletingOutfitIds((ids) => new Set(ids).add(outfitId));
+    setSavedListError("");
+    try {
+      await deleteSavedOutfit(outfitId);
+      setSavedOutfits((outfits) => removeSavedOutfit(outfits, outfitId));
+      return true;
+    } catch (error) {
+      setSavedListError(operationError(error, "We couldn’t delete this outfit. Please try again."));
+      return false;
+    } finally {
+      setDeletingOutfitIds((ids) => {
+        const next = new Set(ids);
+        next.delete(outfitId);
+        return next;
+      });
+    }
   }
 
   return (
@@ -352,6 +490,21 @@ if (!currentUserId) {
 >
   <button
     onClick={() => {
+      toastGeneration.current += 1;
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = null;
+      setToastMessage("");
+      setSavedLooksOpen(true);
+    }}
+    className="saved-looks-trigger"
+    type="button"
+  >
+    Saved Looks
+    {!savedListLoading && <span>{savedOutfits.length}</span>}
+  </button>
+
+  <button
+    onClick={() => {
       navigate("/onboarding?mode=edit");
     }}
     style={{
@@ -392,6 +545,7 @@ if (!currentUserId) {
 </header>
 
           <div
+            className="stylify-workspace-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "260px minmax(420px, 1fr) 280px",
@@ -400,6 +554,7 @@ if (!currentUserId) {
             }}
           >
             <section
+              className="stylify-catalog-panel"
               style={{
                 background: "rgba(248, 244, 237, 0.72)",
                 backdropFilter: "blur(10px)",
@@ -428,6 +583,7 @@ if (!currentUserId) {
             </section>
 
             <section
+              className="stylify-preview-panel"
               style={{
                 background: "rgba(248, 244, 237, 0.58)",
                 backdropFilter: "blur(10px)",
@@ -441,7 +597,10 @@ if (!currentUserId) {
                 position: "relative",
                 boxShadow: "0 12px 30px rgba(80, 60, 40, 0.08)",
                 overflow: "hidden",
-                width: "fit-content",
+                width: "100%",
+                maxWidth: "100%",
+                minWidth: 0,
+                boxSizing: "border-box",
                 justifySelf: "center",
               }}
             >
@@ -480,30 +639,18 @@ if (!currentUserId) {
                   flexDirection: "column",
                   alignItems: "center",
                   gap: 12,
+                  width: "100%",
+                  height: "100%",
                 }}
               >
                 <OutfitPreview
                   avatarUrl={previewAvatarUrl}
                   selectedBySlot={selectedBySlot}
                   layerOrder={["bottom", "top", "outerwear"]}
-                  onClear={clearAll}
-                  width={560}
-                  height={820}
+                  width={520}
+                  height={780}
                   bodyPreset={bodyPreset}
                 />
-
-                <div
-  style={{
-    fontSize: 14,
-    fontWeight: 600,
-    color: avatarUrl ? "#2e2a25" : "#5c5248",
-    background: "rgba(255,255,255,0.7)",
-    padding: "8px 14px",
-    borderRadius: "999px",
-  }}
->
-  {avatarUrl ? "Your avatar is ready" : "Complete onboarding to create your avatar"}
-</div>
               </div>
             </section>
 
@@ -691,9 +838,47 @@ if (!currentUserId) {
   >
     Clear all
   </button>
+
+  <button
+    onClick={handleSaveOutfit}
+    disabled={saveDisabled}
+    style={{
+      width: "100%",
+      marginTop: 10,
+      background: saveDisabled ? "#c9bdb2" : "#a87445",
+      color: "#fff",
+      border: "none",
+      borderRadius: "999px",
+      height: 44,
+      fontWeight: 800,
+      cursor: saveDisabled ? "not-allowed" : "pointer",
+    }}
+  >
+    {savingOutfit ? "Saving..." : "Save Look"}
+  </button>
+
 </aside>
           </div>
         </div>
+        {toastMessage && (
+          <div className="stylify-toast" role="status">
+            {toastMessage}
+          </div>
+        )}
+        {savedLooksOpen && (
+          <SavedLooksLibrary
+            outfits={savedOutfits}
+            loading={savedListLoading}
+            error={savedListError}
+            avatarUrl={previewAvatarUrl}
+            bodyPreset={bodyPreset}
+            wearingId={openingOutfitId}
+            deletingIds={deletingOutfitIds}
+            onClose={() => setSavedLooksOpen(false)}
+            onWear={handleOpenOutfit}
+            onDelete={handleDeleteOutfit}
+          />
+        )}
       </div>
     </Layout>
   );

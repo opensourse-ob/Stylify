@@ -7,38 +7,10 @@ interface Props {
   avatarUrl: string;
   selectedBySlot: SelectedBySlot;
   layerOrder: Slot[];
-  onClear: () => void;
   width?: number;
   height?: number;
   bodyPreset: BodyPreset; 
 }
-
-// --- Преднастройки области размещения одежды (в процентах от размеров холста) ---
-const SLOT_RECT = {
-  // Слот "top" — свитер, футболка, блузка
-  top: {
-    top: 11, // отступ сверху (проценты от высоты холста) — чуть ниже шеи
-    left: 10, // отступ слева — чтобы визуально центрировать
-    width: 80, // ширина области под вещь (проценты от ширины холста)
-    height: 55, // высота области — примерно до талии
-  },
-
-  // Слот "bottom" — брюки, юбка
-  bottom: {
-    top: 34, // стартуем от талии
-    left: 10, // центр
-    width: 81,
-    height: 66, // длина до щиколоток (зависит от пропорций аватара)
-  },
-
-  // Слот "outerwear" — пальто/куртка (идёт поверх top)
-  outerwear: {
-    top: 6.5,
-    left: 10,
-    width: 80,
-    height: 55,
-  },
-} as const;
 
 // Отдельная область для "платья" (которое покрывает и верх, и низ)
 const DRESS_RECT = {
@@ -58,42 +30,29 @@ export default function OutfitPreview({
   avatarUrl,
   selectedBySlot,
   layerOrder,
-  onClear,
   width = 360, // дефолтная ширина холста, если не передали
   height = 640, // дефолтная высота холста
   bodyPreset
 }: Props) {
-  // Утилита: конвертируем проценты в пиксели относительно width/height
-  const toPx = (p: number, total: number) => (p / 100) * total;
-
-  const bodyTransform = {
-  rectangle: { scaleX: 1, scaleY: 1 },
-  pear: { scaleX: 1.08, scaleY: 1 },
-  hourglass: { scaleX: 0.95, scaleY: 1 },
-  apple: { scaleX: 1.1, scaleY: 0.95 },
-};
-
-//const { scaleX, scaleY } = bodyTransform[bodyPreset];
   return (
-    // Внешний контейнер — центрируем содержимое и держим кнопку снизу
-    <div style={{ textAlign: "center" }}>
+    <div style={{ width: "100%", display: "flex", justifyContent: "center" }}>
       {/* Сам «холст» (канвас) примерочной */}
       <div
         style={{
-  position: "relative",
-  width,
-  height,
-  overflow: "hidden",
-  background: "transparent",
-}}
+          position: "relative",
+          width: `min(100%, ${width}px)`,
+          aspectRatio: `${width} / ${height}`,
+          overflow: "hidden",
+          borderRadius: "18px",
+          background: "transparent",
+          flexShrink: 0,
+        }}
       >
         {/* Базовый аватар — лежит в нулевом слое (под одеждой) */}
         <div
   style={{
     position: "absolute",
-    top: "53%",
-    left: "50%",
-    transform: "translate(-50%, -50%)",
+    inset: 0,
     width: "100%",
     height: "100%",
     display: "flex",
@@ -106,8 +65,8 @@ export default function OutfitPreview({
     src={avatarUrl}
     alt="avatar"
     style={{
-  maxWidth: "100%",
-  maxHeight: "100%",
+  width: "100%",
+  height: "100%",
   objectFit: "contain",
   borderRadius: "18px",
   border: "1px solid rgba(80, 60, 40, 0.14)",
@@ -130,13 +89,12 @@ const rect =
 
           if (!rect) return null; // на случай, если слота нет в преднастройках
 
-          // Пересчитываем проценты в пиксели под текущий холст
           const box = {
             position: "absolute" as const,
-            top: toPx(rect.top, height),
-            left: toPx(rect.left, width),
-            width: toPx(rect.width, width),
-            height: toPx(rect.height, height),
+            top: `${rect.top}%`,
+            left: `${rect.left}%`,
+            width: `${rect.width}%`,
+            height: `${rect.height}%`,
             zIndex: i + 1, // одежда всегда поверх аватара; i даёт правильный порядок
           };
 
@@ -156,28 +114,8 @@ const rect =
             </div>
           );
         })}
+
       </div>
-
-      {/* Отдельный вывод обуви (по требованиям MVP — рядом, не на аватаре) */}
-      {selectedBySlot.shoes && (
-        <div style={{ marginTop: 12 }}>
-          <img
-            src={selectedBySlot.shoes.image}
-            alt={selectedBySlot.shoes.name}
-            style={{
-              width: 90,
-              height: 90,
-              objectFit: "contain",
-              border: "1px solid #ccc",
-              borderRadius: 8,
-              background: "#fff",
-            }}
-          />
-        </div>
-      )}
-
-      {/* Кнопка «Clear all» — снимает всю одежду */}
-      
     </div>
   );
 }

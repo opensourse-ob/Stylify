@@ -10,6 +10,15 @@ import outfitRoutes from "./routes/outfitRoutes";
 import itemRoutes from "./routes/itemRoutes";
 import avatarGenerationRoutes from "./routes/avatarGenerationRoutes";
 import avatarPhotoRoutes from "./routes/avatarPhotoRoutes"
+import { pool } from "./db/connect";
+import { createSavedOutfitController } from "./controllers/savedOutfitController";
+import { requireSupabaseAuth } from "./middleware/requireSupabaseAuth";
+import { createSavedOutfitRoutes } from "./routes/savedOutfitRoutes";
+
+const savedOutfitRoutes = createSavedOutfitRoutes(
+  createSavedOutfitController(pool),
+  requireSupabaseAuth
+);
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = createApp({
@@ -17,6 +26,7 @@ const app = createApp({
   itemRoutes,
   avatarGenerationRoutes,
   avatarPhotoRoutes,
+  savedOutfitRoutes,
 });
 
 app.listen(PORT, () => {

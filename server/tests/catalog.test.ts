@@ -138,8 +138,8 @@ test("an older slower catalog response cannot replace the newer visible result",
 });
 
 test("available outfit selections remain and unavailable selections are cleared", () => {
-  const top: Item = { id: 1, name: "Top", category: "top", image: "/top.png" };
-  const shoes: Item = { id: 2, name: "Shoes", category: "shoes", image: "/shoes.png" };
+  const top: Item = { id: "top-1", name: "Top", category: "top", image: "/top.png" };
+  const shoes: Item = { id: "shoes-2", name: "Shoes", category: "shoes", image: "/shoes.png" };
   const selected: SelectedBySlot = { top, shoes };
   assert.deepEqual(reconcileSelectedItems(selected, [top]), { top });
 });
