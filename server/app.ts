@@ -8,6 +8,7 @@ type AppRoutes = {
   itemRoutes: Router;
   avatarGenerationRoutes: Router;
   avatarPhotoRoutes: Router;
+  savedOutfitRoutes?: Router;
   publicDirectory?: string;
 };
 
@@ -16,6 +17,7 @@ export function createApp({
   itemRoutes,
   avatarGenerationRoutes,
   avatarPhotoRoutes,
+  savedOutfitRoutes,
   publicDirectory = path.resolve(process.cwd(), "public"),
 }: AppRoutes) {
   const app = express();
@@ -38,6 +40,7 @@ export function createApp({
   // Legacy integer-ID user/profile routes are intentionally disabled pending
   // legacy-data migration. No user-measurements HTTP route is mounted.
   app.use("/api/outfits", outfitRoutes);
+  if (savedOutfitRoutes) app.use("/api/saved-outfits", savedOutfitRoutes);
   app.use("/api/items", itemRoutes);
   app.use("/api/avatar-generations", avatarGenerationRoutes);
   app.use("/api/avatar-photo", avatarPhotoRoutes);

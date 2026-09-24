@@ -2,6 +2,10 @@ import { supabase } from "../lib/supabase";
 import { ensureProfile } from "../services/profileRecovery";
 import { normalizeStyleSelection } from "../services/onboardingWorkflow";
 import { buildCatalogQuery } from "../features/outfit/catalogState";
+import type {
+  SavedOutfit,
+  SaveOutfitPayload,
+} from "../features/outfit/savedOutfits";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -44,6 +48,35 @@ async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = 
     throw new Error("You do not have permission to access this resource.");
   }
   return response;
+}
+
+export async function saveOutfit(payload: SaveOutfitPayload) {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error("We couldn’t save this outfit. Please try again.");
+  return response.json() as Promise<SavedOutfit>;
+}
+
+export async function listSavedOutfits() {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits`);
+  if (!response.ok) throw new Error("We couldn’t load your saved outfits.");
+  return response.json() as Promise<SavedOutfit[]>;
+}
+
+export async function getSavedOutfit(outfitId: string) {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits/${outfitId}`);
+  if (!response.ok) throw new Error("We couldn’t open this outfit. Please try again.");
+  return response.json() as Promise<SavedOutfit>;
+}
+
+export async function deleteSavedOutfit(outfitId: string) {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits/${outfitId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error("We couldn’t delete this outfit. Please try again.");
 }
 
 export async function getLatestAvatarGeneration(userId: string) {
