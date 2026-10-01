@@ -2,6 +2,11 @@
 import type { Item, Slot, SelectedBySlot } from "../types";
 import { LAYOUT_PRESETS } from "../../../config/layoutPresets";
 import type { BodyPreset } from "../../../config/bodyPresets";
+import {
+  overlayPlacementStyle,
+  resolveOverlayPlacement,
+  type OverlayPlacement,
+} from "../../../config/overlayPlacements";
 
 interface Props {
   avatarUrl: string;
@@ -61,18 +66,20 @@ export default function OutfitPreview({
     zIndex: 0,
   }}
 >
-  <img
-    src={avatarUrl}
-    alt="avatar"
-    style={{
-  width: "100%",
-  height: "100%",
-  objectFit: "contain",
-  borderRadius: "18px",
-  border: "1px solid rgba(80, 60, 40, 0.14)",
-  boxShadow: "0 16px 38px rgba(80, 60, 40, 0.18)",
-}}
-  />
+  {avatarUrl ? (
+    <img
+      src={avatarUrl}
+      alt="avatar"
+      style={{
+        width: "100%",
+        height: "100%",
+        objectFit: "contain",
+        borderRadius: "18px",
+        border: "1px solid rgba(80, 60, 40, 0.14)",
+        boxShadow: "0 16px 38px rgba(80, 60, 40, 0.18)",
+      }}
+    />
+  ) : null}
 </div>
 
         {/* Рендер слоёв одежды в заданном порядке */}
@@ -89,14 +96,22 @@ const rect =
 
           if (!rect) return null; // на случай, если слота нет в преднастройках
 
-          const box = {
-            position: "absolute" as const,
-            top: `${rect.top}%`,
-            left: `${rect.left}%`,
-            width: `${rect.width}%`,
-            height: `${rect.height}%`,
-            zIndex: i + 1, // одежда всегда поверх аватара; i даёт правильный порядок
+          const fallbackPlacement: OverlayPlacement = {
+            rect: {
+              topPct: rect.top,
+              leftPct: rect.left,
+              widthPct: rect.width,
+              heightPct: rect.height,
+            },
+            translateXPct: 0,
+            translateYPct: 0,
+            scaleX: 1,
+            scaleY: 1,
+            transformOrigin: "center center",
+            zIndex: i + 1,
           };
+          const { placement } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
+          const box = overlayPlacementStyle(placement);
 
           // Рисуем контейнер вещи и саму картинку внутри
           return (
