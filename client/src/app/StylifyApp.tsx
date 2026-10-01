@@ -44,14 +44,23 @@ function operationError(error: unknown, fallback: string) {
 }
 
 export default function App() {
+  const { signOut, user } = useAuth();
 
-const { signOut, user } = useAuth()
-const navigate = useNavigate()
-const currentUserId = user?.id;
+  if (!user?.id) {
+    return <div>Loading user...</div>;
+  }
 
-if (!currentUserId) {
-  return <div>Loading user...</div>;
+  return <StylifyAppContent currentUserId={user.id} signOut={signOut} />;
 }
+
+function StylifyAppContent({
+  currentUserId,
+  signOut,
+}: {
+  currentUserId: string;
+  signOut: () => Promise<void>;
+}) {
+  const navigate = useNavigate();
 
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
