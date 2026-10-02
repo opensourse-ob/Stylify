@@ -2,7 +2,7 @@
 export type Slot = "top" | "bottom" | "shoes" | "outerwear";
 
 export interface Item {
-  id: number;
+  id: string;
   name: string;
   category: Slot; // нормализуем в единственное число
   image: string; // "/images/..."

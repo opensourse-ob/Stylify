@@ -6,6 +6,7 @@ dist/
 .DS_Store
 .env
 .env.*
+!.env.example
 
 # Local generated files
 /public/
@@ -25,3 +26,6 @@ server/public/debug-face/*
 __pycache__/
 *.pyc
 *.pyo
+
+# TypeScript incremental build metadata
+*.tsbuildinfo

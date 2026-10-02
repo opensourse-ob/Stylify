@@ -1,23 +1,26 @@
 import { supabase } from "../lib/supabase";
+import { ensureProfile } from "../services/profileRecovery";
+import { normalizeStyleSelection } from "../services/onboardingWorkflow";
+import { buildCatalogQuery } from "../features/outfit/catalogState";
+import type {
+  SavedOutfit,
+  SaveOutfitPayload,
+} from "../features/outfit/savedOutfits";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 type GetOutfitSimpleParams = {
-  userId: number;
-  style: string;
-  season: string;
+  style: "all" | "casual" | "sport" | "classic";
   limit?: number;
+  signal?: AbortSignal;
 };
 
 export async function getOutfitSimple(params: GetOutfitSimpleParams) {
-  const q = new URLSearchParams({
-    userId: String(params.userId),
-    style: params.style || "any",
-    season: params.season || "all",
-    ...(params.limit ? { limit: String(params.limit) } : {}),
+  const query = buildCatalogQuery(params.style, params.limit);
+  const suffix = query ? `?${query}` : "";
+  const res = await fetch(`${API_BASE}/api/outfits/simple${suffix}`, {
+    signal: params.signal,
   });
-
-  const res = await fetch(`${API_BASE}/api/outfits/simple?${q.toString()}`);
 
   if (!res.ok) {
     throw new Error(`getOutfitSimple failed: ${res.status}`);
@@ -26,8 +29,58 @@ export async function getOutfitSimple(params: GetOutfitSimpleParams) {
   return res.json();
 }
 
+async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const { data, error } = await supabase.auth.getSession();
+  const accessToken = data.session?.access_token;
+
+  if (error || !accessToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
+
+  const response = await fetch(input, { ...init, headers });
+  if (response.status === 401) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  if (response.status === 403) {
+    throw new Error("You do not have permission to access this resource.");
+  }
+  return response;
+}
+
+export async function saveOutfit(payload: SaveOutfitPayload) {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error("We couldn’t save this outfit. Please try again.");
+  return response.json() as Promise<SavedOutfit>;
+}
+
+export async function listSavedOutfits() {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits`);
+  if (!response.ok) throw new Error("We couldn’t load your saved outfits.");
+  return response.json() as Promise<SavedOutfit[]>;
+}
+
+export async function getSavedOutfit(outfitId: string) {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits/${outfitId}`);
+  if (!response.ok) throw new Error("We couldn’t open this outfit. Please try again.");
+  return response.json() as Promise<SavedOutfit>;
+}
+
+export async function deleteSavedOutfit(outfitId: string) {
+  const response = await authenticatedFetch(`${API_BASE}/api/saved-outfits/${outfitId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error("We couldn’t delete this outfit. Please try again.");
+}
+
 export async function getLatestAvatarGeneration(userId: string) {
-  const res = await fetch(
+  const res = await authenticatedFetch(
     `${API_BASE}/api/avatar-generations/user/${userId}/latest`
   );
 
@@ -44,18 +97,13 @@ export async function uploadAvatarPhoto(userId: string, file: File) {
 
   const url = `${API_BASE}/api/avatar-photo/user/${userId}/upload-photo`;
 
-  const res = await fetch(url, {
+  const res = await authenticatedFetch(url, {
     method: "POST",
     body: formData,
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-
-    console.error("uploadAvatarPhoto response status:", res.status);
-    console.error("uploadAvatarPhoto response body:", errorText);
-
-    throw new Error(`uploadAvatarPhoto failed: ${res.status} ${errorText}`);
+    throw new Error(`Photo upload failed: ${res.status}`);
   }
 
   return res.json();
@@ -64,17 +112,12 @@ export async function uploadAvatarPhoto(userId: string, file: File) {
 export async function createAvatarGeneration(userId: string) {
   const url = `${API_BASE}/api/avatar-generations/user/${userId}`;
 
-  const res = await fetch(url, {
+  const res = await authenticatedFetch(url, {
     method: "POST",
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-
-    console.error("createAvatarGeneration response status:", res.status);
-    console.error("createAvatarGeneration response body:", errorText);
-
-    throw new Error(`createAvatarGeneration failed: ${res.status} ${errorText}`);
+    throw new Error(`Avatar creation failed: ${res.status}`);
   }
 
   return res.json();
@@ -84,7 +127,7 @@ export async function generateAvatarFromPhoto(
   avatarId: number,
   bodyType: "rectangle" | "pear" | "hourglass" | "apple"
 ) {
-  const res = await fetch(
+  const res = await authenticatedFetch(
     `${API_BASE}/api/avatar-generations/${avatarId}/generate-from-photo`,
     {
       method: "POST",
@@ -113,18 +156,18 @@ export async function generateAvatarFromPhoto(
   return res.json();
 }
 
-export function buildAvatarImageUrl(imagePath: string) {
-  if (!imagePath) return "";
-
-  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) {
-    return imagePath;
+export async function getAvatarImageObjectUrl(avatarId: number) {
+  const response = await authenticatedFetch(
+    `${API_BASE}/api/avatar-generations/${avatarId}/image`
+  );
+  if (!response.ok) {
+    throw new Error(`Avatar image request failed: ${response.status}`);
   }
-
-  return `${API_BASE}${imagePath}`;
+  return URL.createObjectURL(await response.blob());
 }
 
 export async function getAvatarUsage(userId: string) {
-  const response = await fetch(`${API_BASE}/api/avatar-generations/user/${userId}/usage`);
+  const response = await authenticatedFetch(`${API_BASE}/api/avatar-generations/user/${userId}/usage`);
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
@@ -138,21 +181,21 @@ export async function getAvatarUsage(userId: string) {
   }>;
 }
 
-export async function getProfile(userId: string) {
+async function readProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", userId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     throw error;
   }
 
   return data;
-};
+}
 
-export async function createProfile(userId: string) {
+async function createProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
     .insert({
@@ -166,7 +209,19 @@ export async function createProfile(userId: string) {
   }
 
   return data;
-};
+}
+
+export async function getProfile(userId: string) {
+  const { data, error } = await supabase.auth.getSession();
+  const sessionUserId = data.session?.user.id;
+  if (error || !sessionUserId) throw new Error("Authentication required");
+  if (sessionUserId !== userId) throw new Error("Profile access is forbidden");
+
+  return ensureProfile(sessionUserId, {
+    read: readProfile,
+    create: createProfile,
+  });
+}
 
 export async function updateProfile(
   userId: string,
@@ -191,7 +246,7 @@ export async function updateProfile(
   return data;
 };
 
-export async function saveStylePreferences(userId: string, styles: string[]) {
+async function upsertStylePreferences(userId: string, styles: string[]) {
   const rows = styles.map((style) => ({
     user_id: userId,
     style,
@@ -199,7 +254,7 @@ export async function saveStylePreferences(userId: string, styles: string[]) {
 
   const { data, error } = await supabase
     .from("user_style_preferences")
-    .insert(rows)
+    .upsert(rows, { onConflict: "user_id,style", ignoreDuplicates: true })
     .select();
 
   if (error) {
@@ -220,56 +275,49 @@ export async function getStylePreferences(userId: string) {
   return (data ?? []).map((row) => row.style);
 }
 
-export async function deleteStylePreferences(userId: string) {
+async function deleteStylePreferences(userId: string, styles: string[]) {
+  if (styles.length === 0) return;
   const { error } = await supabase
     .from("user_style_preferences")
     .delete()
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .in("style", styles);
 
   if (error) {
     throw error;
   }
-};
+}
 
-export async function saveOnboardingProfile(
+export async function syncStylePreferences(userId: string, styles: string[]) {
+  const selectedStyles = normalizeStyleSelection(styles);
+  if (selectedStyles.length === 0) {
+    throw new Error("At least one style preference is required");
+  }
+
+  const existingStyles = await getStylePreferences(userId);
+  await upsertStylePreferences(userId, selectedStyles);
+
+  const selected = new Set(selectedStyles);
+  const stylesToDelete = existingStyles.filter((style) => !selected.has(style));
+  await deleteStylePreferences(userId, stylesToDelete);
+}
+
+export async function saveOnboardingProgress(
   userId: string,
   data: {
     display_name: string;
     body_type: string;
     fit_preference: string;
-    styles: string[];
   }
 ) {
-  const updatedProfile = await updateProfile(userId, {
+  return updateProfile(userId, {
     display_name: data.display_name,
     body_type: data.body_type,
     fit_preference: data.fit_preference,
-    onboarding_completed: true,
+    onboarding_completed: false,
   });
+}
 
-  await deleteStylePreferences(userId);
-
-  if (data.styles.length > 0) {
-    await saveStylePreferences(userId, data.styles);
-  }
-
-  return updatedProfile;
-};
-
-export async function saveAvatarRecord(userId: string, imageUrl: string) {
-  const { data, error } = await supabase
-    .from("avatars")
-    .insert({
-      user_id: userId,
-      image_url: imageUrl,
-      is_active: true,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
+export async function markOnboardingComplete(userId: string) {
+  return updateProfile(userId, { onboarding_completed: true });
 }

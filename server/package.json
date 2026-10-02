@@ -1,7 +1,9 @@
 {
   "scripts": {
     "dev": "tsx watch server.ts",
-    "start": "tsx server.ts"
+    "start": "tsx server.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc -p ../tsconfig.server.json --noEmit"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

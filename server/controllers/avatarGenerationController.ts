@@ -3,14 +3,19 @@ import path from "node:path";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 
 import {
-  createAvatarGeneration,
-  getAvatarGenerationById,
+  createAvatarGenerationWithinMonthlyLimit,
+  claimPendingAvatarGeneration,
+  getAvatarGenerationByIdForUser,
   getLatestAvatarGenerationByUserProfileId,
   updateAvatarGenerationById,
-  generateAvatarFromPhoto, countAvatarGenerationsThisMonth
+  generateAvatarFromPhoto, countAvatarGenerationsThisMonth, OPENAI_IMAGE_MODEL,
+  persistReadyGenerationAndActiveAvatar
 } from "../services/avatarGenerationService";
 
 import { getUserProfileByUserId } from "../services/userProfileService";
+import { createAvatarImageHandler } from "./avatarImageHandler";
+import { runAvatarGenerationAttempt } from "../services/avatarGenerationLifecycle";
+import { removeFileWithinDirectory, resolveManagedFile } from "../services/managedFile";
 
 type BodyType = "rectangle" | "pear" | "hourglass" | "apple";
 
@@ -30,6 +35,7 @@ interface AvatarGenerationController {
   getLatestAvatarByUserId: RequestHandler;
   generateAvatarFromPhoto: RequestHandler;
   getAvatarUsage: RequestHandler;
+  getAvatarImage: RequestHandler;
 }
 
 const avatarGenerationController = {} as AvatarGenerationController;
@@ -38,25 +44,26 @@ avatarGenerationController.createAvatar = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
-
-    const userId = req.params.userId;
-
-if (!userId || Array.isArray(userId)) {
-  return res.status(400).json({ error: "Invalid user id" });
-}
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
 
     const profile = await getUserProfileByUserId(userId);
     if (!profile) {
       return res.status(404).json({ error: "User profile not found" });
     }
-    const avatar = await createAvatarGeneration({
+    const avatar = await createAvatarGenerationWithinMonthlyLimit({
       userProfileId: profile.id,
       promptVersion: "v1",
-      model: "deterministic-v1",
+      model: OPENAI_IMAGE_MODEL,
       status: "pending",
       imageUrl: null,
       layoutPreset: mapBodyShapeToLayoutPreset(profile.body_shape),
-    });
+    }, 3);
+    if (!avatar) {
+      return res.status(429).json({
+        error: "Monthly avatar generation limit reached. Please try again next month.",
+      });
+    }
     return res.status(201).json(avatar);
   } catch (error) {
     return next({ log: `createAvatar: ${error}`, status: 500, message: { err: "Failed to create avatar" } });
@@ -67,6 +74,9 @@ avatarGenerationController.generateAvatarFromPhoto = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
+
     const avatarId = Number(req.params.id);
     if (!Number.isFinite(avatarId) || avatarId <= 0) {
       return res.status(400).json({ error: "Invalid avatar generation id" });
@@ -77,72 +87,55 @@ avatarGenerationController.generateAvatarFromPhoto = async (
       return res.status(400).json({ error: "Invalid bodyType. Must be: rectangle | pear | hourglass | apple" });
     }
 
-    const avatar = await getAvatarGenerationById(avatarId);
-    if (!avatar) {
+    const uploadsDirectory = path.resolve(process.cwd(), "public", "uploads");
+    const generatedDirectory = path.resolve(process.cwd(), "public", "generated-avatars");
+    const result = await runAvatarGenerationAttempt(avatarId, userId, bodyType, {
+      find: getAvatarGenerationByIdForUser,
+      claim: claimPendingAvatarGeneration,
+      async getSourceImagePath(ownerId) {
+        const profileResult = await db.query(
+          `SELECT reference_photo_url FROM profiles WHERE id = $1`,
+          [ownerId]
+        );
+        const storedPath = profileResult.rows[0]?.reference_photo_url;
+        return storedPath
+          ? resolveManagedFile(storedPath, uploadsDirectory, "/uploads")
+          : null;
+      },
+      generate: generateAvatarFromPhoto,
+      async persistReady(id, ownerId, generated, layoutPreset) {
+        return persistReadyGenerationAndActiveAvatar(
+          id, ownerId, generated.imageUrl, layoutPreset
+        );
+      },
+      async markFailed(id, ownerId) {
+        await updateAvatarGenerationById(id, ownerId, { status: "failed" });
+      },
+      async removeGeneratedFile(outputPath) {
+        await removeFileWithinDirectory(outputPath, generatedDirectory);
+      },
+    });
+
+    if (result.kind === "not-found") {
       return res.status(404).json({ error: "Avatar generation not found" });
     }
-
-    const profileResult = await db.query(
-  `
-    SELECT
-      id,
-      reference_photo_url
-    FROM profiles
-    WHERE id = $1
-  `,
-  [avatar.user_profile_id]
-);
-
-const profile = profileResult.rows[0];
-
-    if (!profile) {
-      return res.status(404).json({ error: "User profile not found" });
-    };
-
-    if (!profile.reference_photo_url) {
-      return res.status(400).json({ error: "No reference photo found. Please upload a photo first." });
-    };
-
-    const monthlyGenerationCount = await countAvatarGenerationsThisMonth(
-  avatar.user_profile_id
-);
-
-if (monthlyGenerationCount > 3) {
-  return res.status(429).json({
-    error: "Monthly avatar generation limit reached. Please try again next month.",
-  });
-}
-
-    const sourceImagePath = path.resolve(
-      process.cwd(), "public",
-      profile.reference_photo_url.replace(/^\//, "")
-    );
-
-    await updateAvatarGenerationById(avatarId, { status: "processing" as any });
-
-    const generated = await generateAvatarFromPhoto({
-      generationId: avatarId,
-      sourceImagePath,
-      bodyType,
-    });
-
-    const updated = await updateAvatarGenerationById(avatarId, {
-      status: "ready",
-      imageUrl: generated.imageUrl,
-      layoutPreset: avatar.layout_preset,
-    });
-
+    if (result.kind === "processing") {
+      return res.status(409).json({ error: "Avatar generation is already processing" });
+    }
+    if (result.kind === "failed") {
+      return res.status(409).json({ error: "Create a new avatar generation to try again" });
+    }
     return res.status(200).json({
-      ...updated,
-      skinToneHex: generated.skinToneHex,
+      ...result.generation,
+      ...(result.skinToneHex !== undefined ? { skinToneHex: result.skinToneHex } : {}),
     });
 
   } catch (error) {
-    const avatarId = Number(req.params.id);
-    if (Number.isFinite(avatarId)) {
-      await updateAvatarGenerationById(avatarId, { status: "failed" as any }).catch(() => {});
-    }
-    return next({ log: `generateAvatarFromPhoto: ${error}`, status: 500, message: { err: String(error) } });
+    return next({
+      log: `generateAvatarFromPhoto failed`,
+      status: 500,
+      message: { err: "Avatar generation failed. Create a new generation to try again." },
+    });
   }
 };
 
@@ -150,11 +143,14 @@ avatarGenerationController.getAvatarById = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
+
     const avatarId = Number(req.params.id);
     if (!Number.isFinite(avatarId) || avatarId <= 0) {
       return res.status(400).json({ error: "Invalid avatar generation id" });
     }
-    const avatar = await getAvatarGenerationById(avatarId);
+    const avatar = await getAvatarGenerationByIdForUser(avatarId, userId);
     if (!avatar) {
       return res.status(404).json({ error: "Avatar generation not found" });
     }
@@ -168,11 +164,8 @@ avatarGenerationController.getLatestAvatarByUserId = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
-    const userId = req.params.userId;
-
-    if (!userId || Array.isArray(userId)) {
-      return res.status(400).json({ error: "Invalid user id" });
-    }
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
     
     const profile = await getUserProfileByUserId(userId);
     if (!profile) {
@@ -192,11 +185,8 @@ avatarGenerationController.getAvatarUsage = async (
   req: Request, res: Response, next: NextFunction
 ) => {
   try {
-    const userId = req.params.userId;
-
-    if (!userId || Array.isArray(userId)) {
-      return res.status(400).json({ error: "Invalid user id" });
-    }
+    const userId = req.authUserId;
+    if (!userId) return res.status(401).json({ error: "Authentication required" });
 
     const used = await countAvatarGenerationsThisMonth(userId);
     const limit = 3;
@@ -215,5 +205,9 @@ avatarGenerationController.getAvatarUsage = async (
     });
   }
 };
+
+avatarGenerationController.getAvatarImage = createAvatarImageHandler({
+  findAvatar: getAvatarGenerationByIdForUser,
+});
 
 export default avatarGenerationController;

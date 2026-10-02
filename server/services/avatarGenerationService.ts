@@ -1,9 +1,10 @@
-import db from "../db/connect";
+import db, { pool } from "../db/connect";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { toFile } from "openai/uploads";
 import openai from "../lib/openai";
+import { getLatestReadyAvatarGeneration } from "./latestAvatarGeneration";
 
 import type {
   AvatarGeneration,
@@ -12,6 +13,9 @@ import type {
 } from "../types/avatarGeneration";
 
 type BodyType = "rectangle" | "pear" | "hourglass" | "apple";
+
+export const OPENAI_IMAGE_MODEL =
+  process.env.OPENAI_IMAGE_MODEL || "gpt-image-1.5";
 
 function getBodyDescription(bodyType: BodyType) {
   switch (bodyType) {
@@ -177,7 +181,7 @@ export async function generateAvatarFromPhoto({
   generationId: number;
   sourceImagePath: string;
   bodyType: BodyType;
-}): Promise<{ imageUrl: string; skinToneHex: string | null }> {
+}): Promise<{ imageUrl: string; outputPath: string; skinToneHex: string | null }> {
   const publicDir = path.resolve(process.cwd(), "public");
   const outputDir = path.join(publicDir, "generated-avatars");
 
@@ -199,7 +203,7 @@ export async function generateAvatarFromPhoto({
   });
 
   const result = await openai.images.edit({
-  model: "gpt-image-1.5",
+  model: OPENAI_IMAGE_MODEL,
   image: photoFile,
   prompt: buildFullBodyAvatarPrompt(bodyType),
   size: "1024x1536",
@@ -229,55 +233,119 @@ export async function generateAvatarFromPhoto({
 
   return {
     imageUrl: `/generated-avatars/${outputFileName}`,
+    outputPath,
     skinToneHex: null,
   };
 }
 
-export async function createAvatarGeneration(input: AvatarGeneration) {
-  const query = `
-    INSERT INTO avatar_generations (
-      user_profile_id, prompt_version, model, status, image_url, layout_preset
-    )
-    VALUES ($1, $2, $3, $4, $5, $6)
-    RETURNING *
-  `;
-
-  const values = [
-    input.userProfileId,
-    input.promptVersion,
-    input.model,
-    input.status,
-    input.imageUrl ?? null,
-    input.layoutPreset ?? null,
-  ];
-
-  const result = await db.query(query, values);
-  return result.rows[0];
+export async function createAvatarGenerationWithinMonthlyLimit(
+  input: AvatarGeneration,
+  limit: number
+) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [input.userProfileId]);
+    // Every row consumes quota, including pending and failed attempts. This is
+    // deliberately conservative and prevents retries of one ID bypassing quota.
+    const countResult = await client.query(
+      `SELECT COUNT(*)::int AS count
+       FROM avatar_generations
+       WHERE user_profile_id = $1
+         AND created_at >= date_trunc('month', NOW())`,
+      [input.userProfileId]
+    );
+    if ((countResult.rows[0]?.count ?? 0) >= limit) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const result = await client.query(
+      `INSERT INTO avatar_generations
+        (user_profile_id, prompt_version, model, status, image_url, layout_preset)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [input.userProfileId, input.promptVersion, input.model, input.status,
+       input.imageUrl ?? null, input.layoutPreset ?? null]
+    );
+    await client.query("COMMIT");
+    return result.rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
-export async function getAvatarGenerationById(id: number) {
+export async function claimPendingAvatarGeneration(id: number, userProfileId: string) {
   const result = await db.query(
-    `SELECT * FROM avatar_generations WHERE id = $1`,
-    [id]
+    `UPDATE avatar_generations
+     SET status = 'processing', updated_at = NOW()
+     WHERE id = $1 AND user_profile_id = $2 AND status = 'pending'
+     RETURNING *`,
+    [id, userProfileId]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function persistReadyGenerationAndActiveAvatar(
+  id: number,
+  userProfileId: string,
+  imageUrl: string,
+  layoutPreset?: string | null
+) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const generationResult = await client.query(
+      `UPDATE avatar_generations
+       SET status = 'ready', image_url = $1,
+           layout_preset = COALESCE($2, layout_preset), updated_at = NOW()
+       WHERE id = $3 AND user_profile_id = $4 AND status = 'processing'
+       RETURNING *`,
+      [imageUrl, layoutPreset ?? null, id, userProfileId]
+    );
+    if (!generationResult.rows[0]) throw new Error("Generation was not processing");
+
+    await client.query(
+      `UPDATE avatars SET is_active = false WHERE user_id = $1 AND is_active = true`,
+      [userProfileId]
+    );
+    await client.query(
+      `INSERT INTO avatars (user_id, image_url, is_active)
+       VALUES ($1, $2, true)`,
+      [userProfileId, imageUrl]
+    );
+    await client.query("COMMIT");
+    return generationResult.rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getAvatarGenerationByIdForUser(
+  id: number,
+  userProfileId: string
+) {
+  const result = await db.query(
+    `SELECT * FROM avatar_generations
+     WHERE id = $1 AND user_profile_id = $2`,
+    [id, userProfileId]
   );
 
   return result.rows[0] ?? null;
 }
 
 export async function getLatestAvatarGenerationByUserProfileId(userProfileId: string) {
-  const result = await db.query(
-    `SELECT * FROM avatar_generations
-     WHERE user_profile_id = $1
-     ORDER BY created_at DESC
-     LIMIT 1`,
-    [userProfileId]
-  );
-
-  return result.rows[0] ?? null;
+  return getLatestReadyAvatarGeneration(db, userProfileId);
 }
 
 export async function updateAvatarGenerationById(
   id: number,
+  userProfileId: string,
   updates: {
     status?: AvatarGenerationStatus;
     imageUrl?: string | null;
@@ -291,9 +359,15 @@ export async function updateAvatarGenerationById(
        image_url     = COALESCE($2, image_url),
        layout_preset = COALESCE($3, layout_preset),
        updated_at    = NOW()
-     WHERE id = $4
+     WHERE id = $4 AND user_profile_id = $5
      RETURNING *`,
-    [updates.status ?? null, updates.imageUrl ?? null, updates.layoutPreset ?? null, id]
+    [
+      updates.status ?? null,
+      updates.imageUrl ?? null,
+      updates.layoutPreset ?? null,
+      id,
+      userProfileId,
+    ]
   );
 
   return result.rows[0] ?? null;

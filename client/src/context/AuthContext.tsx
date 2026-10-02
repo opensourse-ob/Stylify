@@ -7,14 +7,29 @@ import {
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import {
+  clearRecoveryFlow,
+  expireRecoveryFlow,
+  getRecoveryFlowState,
+  markRecoveryAuthInitialized,
+  observeRecoveryAuthEvent,
+  subscribeToRecoveryFlow,
+  type RecoveryFlowState,
+} from '../services/recoveryFlow'
+
+supabase.auth.onAuthStateChange((event, session) => {
+  observeRecoveryAuthEvent(event, Boolean(session))
+})
 
 type AuthContextType = {
   user: User | null
   session: Session | null
   loading: boolean
-  signUp: (email: string, password: string) => Promise<void>
+  signUp: (email: string, password: string) => Promise<Session | null>
   signIn: (email: string, password: string) => Promise<User>
   signOut: () => Promise<void>
+  recoveryStatus: RecoveryFlowState['status']
+  clearPasswordRecovery: () => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -23,16 +38,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const [recoveryFlow, setRecoveryFlow] = useState(getRecoveryFlowState)
 
   useEffect(() => {
     let mounted = true
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return
-      setSession(data.session)
-      setUser(data.session?.user ?? null)
-      setLoading(false)
-    })
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (!mounted) return
+        setSession(data.session)
+        setUser(data.session?.user ?? null)
+        setLoading(false)
+        markRecoveryAuthInitialized()
+      })
+      .catch(() => {
+        if (!mounted) return
+        setSession(null)
+        setUser(null)
+        setLoading(false)
+        markRecoveryAuthInitialized()
+      })
 
     const {
       data: { subscription },
@@ -48,17 +73,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  useEffect(() => subscribeToRecoveryFlow(setRecoveryFlow), [])
+
+  useEffect(() => {
+    if (recoveryFlow.status !== 'ready') return
+    const remaining = recoveryFlow.expiresAt - Date.now()
+    if (remaining <= 0) {
+      expireRecoveryFlow()
+      return
+    }
+    const timer = window.setTimeout(() => expireRecoveryFlow(), remaining)
+    return () => window.clearTimeout(timer)
+  }, [recoveryFlow])
+
   const value = useMemo(
     () => ({
       user,
       session,
       loading,
+      recoveryStatus: recoveryFlow.status,
+      clearPasswordRecovery: clearRecoveryFlow,
       async signUp(email: string, password: string) {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
         })
         if (error) throw error
+        return data.session
       },
       
       async signIn(email: string, password: string) {
@@ -80,7 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) throw error
       },
     }),
-    [user, session, loading]
+    [user, session, loading, recoveryFlow.status]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
