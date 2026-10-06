@@ -34,6 +34,7 @@ import OutfitPreview from "../features/outfit/components/OutfitPreview";
 import SavedLooksLibrary from "../features/outfit/components/SavedLooksLibrary";
 import "../styles/index.css";
 import type { BodyPreset } from "../config/bodyPresets";
+import { resolveCatalogImagePath } from "../config/overlayPlacements";
 
 function operationError(error: unknown, fallback: string) {
   if (error instanceof Error && (
@@ -225,7 +226,8 @@ function StylifyAppContent({
 
         const flat: Item[] = buckets.flatMap((b) =>
           (data?.[b] ?? []).map((it: any) => {
-            const image = it.image ?? it.image_url;
+            const rawImage = it.image ?? it.image_url;
+            const image = resolveCatalogImagePath({ id: String(it.id), image: rawImage });
             const category = normalizeCategory(it.category, b) as Slot;
 
             const style_tags = asStringArray(

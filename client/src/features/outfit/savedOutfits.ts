@@ -1,4 +1,5 @@
 import type { Item, SelectedBySlot, Slot } from "./types.js";
+import { resolveCatalogImagePath } from "../../config/overlayPlacements.js";
 
 export type SavedOutfitCanonicalItem = {
   id: string;
@@ -63,7 +64,7 @@ export function reopenSavedOutfit(outfit: SavedOutfit) {
       id: saved.item.id,
       name: saved.item.name,
       category: slot,
-      image: saved.item.image,
+      image: resolveCatalogImagePath({ id: saved.item.id, image: saved.item.image }),
       ...(saved.item.style_tags ? { style_tags: saved.item.style_tags } : {}),
     };
   }
