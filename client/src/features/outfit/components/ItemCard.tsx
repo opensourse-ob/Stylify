@@ -1,6 +1,7 @@
 // Импортируем тип Item, который описывает структуру объекта одежды
 // (например: { id, name, image, category, color, season, ... })
 import type { Item } from "../types";
+import { useEffect, useRef, useState } from "react";
 
 // Описываем интерфейс Props — какие свойства получает этот компонент
 interface Props {
@@ -14,9 +15,28 @@ export default function ItemCard({ item, onSelect }: Props) {
   // Деструктурируем нужные поля из объекта item
   // чтобы не писать каждый раз item.name, item.image, item.category
   const { name, image } = item;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [shouldLoadImage, setShouldLoadImage] = useState(false);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || shouldLoadImage) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setShouldLoadImage(true);
+        observer.disconnect();
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [shouldLoadImage]);
 
 return (
   <div
+    ref={cardRef}
     style={{
       background: "rgba(255, 250, 245, 0.82)",
       border: "1px solid rgba(228, 216, 204, 0.7)",
@@ -44,9 +64,11 @@ return (
       }}
     >
       <img
-        src={image}
+        src={shouldLoadImage ? image : undefined}
         alt={name}
         draggable={false}
+        loading="lazy"
+        decoding="async"
         style={{
           width: "92%",
           height: "92%",
