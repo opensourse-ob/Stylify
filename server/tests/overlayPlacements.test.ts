@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import {
   ITEM_OVERLAY_PLACEMENTS,
+  isItemReadyForPreset,
   overlayPlacementStyle,
   resolveCatalogImagePath,
   resolveBodyPlacement,
@@ -42,6 +43,22 @@ const baggyBlueJeans = {
   id: "bottom_001",
   image: "/images/catalog/bottoms/jeans_baggy_fall_blue.png",
 };
+
+test("catalog readiness requires an exact identity with a Rectangle placement", () => {
+  assert.equal(isItemReadyForPreset(fittedTee, "rectangle"), true);
+  assert.equal(isItemReadyForPreset(baggyBlueJeans, "rectangle"), true);
+  assert.equal(isItemReadyForPreset({
+    id: "oversized_chocolate_leather_jacket",
+    image: "/images/catalog/outerwear/oversized_chocolate_leather_jacket.png",
+  }, "rectangle"), true);
+
+  assert.equal(isItemReadyForPreset({ ...fittedTee, id: "legacy_top" }, "rectangle"), false);
+  assert.equal(isItemReadyForPreset({
+    ...fittedTee,
+    image: "/images/tops/not-the-fitted-tee.png",
+  }, "rectangle"), false);
+  assert.equal(isItemReadyForPreset(fittedTee, "pear"), false);
+});
 
 test("catalog resolution keeps the clean product asset separate", () => {
   assert.equal(resolveCatalogImagePath({

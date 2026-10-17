@@ -27,6 +27,182 @@ export type OverlayPlacementConfig = {
 };
 
 export const ITEM_OVERLAY_PLACEMENTS: Record<string, OverlayPlacementConfig> = {
+  black_wavy_sole_sneakers: {
+    catalogImagePath: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png",
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/shoes/black_wavy_sole_sneakers_worn.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 1,
+      },
+    },
+  },
+  camel_short_shearling_boots: {
+    catalogImagePath: "/images/catalog/shoes/camel_short_shearling_boots.png",
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/shoes/camel_short_shearling_boots_overlay.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 1,
+      },
+    },
+  },
+  forest_green_striped_oversized_long_sleeve: {
+    catalogImagePath: "/images/catalog/tops/forest_green_striped_oversized_long_sleeve.png",
+    legacyCatalogImagePaths: [
+      "/images/tops/forest_green_striped_oversized_long_sleeve_overlay.png",
+    ],
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/tops/forest_green_striped_oversized_long_sleeve_overlay.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 2,
+      },
+    },
+  },
+  blue_denim_bermuda_shorts: {
+    catalogImagePath: "/images/catalog/bottoms/blue_denim_bermuda_shorts.png",
+    legacyCatalogImagePaths: [
+      "/images/bottoms/blue_denim_bermuda_shorts_overlay.png",
+    ],
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/bottoms/blue_denim_bermuda_shorts_overlay.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 1,
+      },
+    },
+  },
+  oversized_chocolate_leather_jacket: {
+    catalogImagePath: "/images/catalog/outerwear/oversized_chocolate_leather_jacket.png",
+    legacyCatalogImagePaths: [
+      "/images/outerwear/oversized_chocolate_leather_jacket_overlay.png",
+    ],
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/outerwear/oversized_chocolate_leather_jacket_overlay.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 0.87,
+        scaleY: 0.96,
+        transformOrigin: "center top",
+        zIndex: 3,
+      },
+    },
+  },
+  oversized_red_plaid_shirt: {
+    catalogImagePath: "/images/catalog/outerwear/oversized_red_plaid_shirt.png",
+    legacyCatalogImagePaths: [
+      "/images/outerwear/oversized_red_plaid_shirt_overlay.png",
+    ],
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/outerwear/oversized_red_plaid_shirt_overlay.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 3,
+      },
+    },
+  },
+  gray_sweater: {
+    catalogImagePath: "/images/catalog/tops/gray_sweater.png",
+    legacyCatalogImagePaths: ["/images/tops/gray_sweater.png"],
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/tops/gray_sweater.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0.4,
+        translateYPct: 1.0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 3,
+      },
+    },
+  },
+  ripped_wideleg_jeans: {
+    catalogImagePath: "/images/catalog/bottoms/ripped_wideleg_jeans.png",
+    legacyCatalogImagePaths: [
+      "/images/bottoms/ripped_wideleg_jeans_overlay.png",
+    ],
+    bodyPresets: {
+      rectangle: {
+        overlayImagePath: "/images/bottoms/ripped_wideleg_jeans_overlay.png",
+        rect: {
+          topPct: 0,
+          leftPct: 0,
+          widthPct: 100,
+          heightPct: 100,
+        },
+        translateXPct: 0,
+        translateYPct: 0,
+        scaleX: 1,
+        scaleY: 1,
+        transformOrigin: "center top",
+        zIndex: 1,
+      },
+    },
+  },
   bottom_001: {
     catalogImagePath: "/images/catalog/bottoms/jeans_baggy_fall_blue.png",
     legacyCatalogImagePaths: ["/images/bottoms/jeans_baggy_fall_blue.png"],
@@ -49,9 +225,11 @@ export const ITEM_OVERLAY_PLACEMENTS: Record<string, OverlayPlacementConfig> = {
     },
   },
   ivory_fitted_tee: {
-    catalogImagePath: "/images/tops/ivory_fitted_tee.png",
+    catalogImagePath: "/images/catalog/tops/ivory_fitted_tee.png",
+    legacyCatalogImagePaths: ["/images/tops/ivory_fitted_tee.png"],
     bodyPresets: {
       rectangle: {
+        overlayImagePath: "/images/tops/ivory_fitted_tee.png",
         rect: {
           topPct: 0,
           leftPct: 0,
@@ -96,6 +274,18 @@ export function resolveCatalogImagePath(item: OverlayItemIdentity) {
   return configured && matchesCatalogIdentity(item, configured)
     ? configured.catalogImagePath
     : item.image;
+}
+
+export function isItemReadyForPreset(
+  item: OverlayItemIdentity,
+  bodyPreset: BodyPreset
+) {
+  const configured = ITEM_OVERLAY_PLACEMENTS[item.id];
+  return Boolean(
+    configured &&
+    matchesCatalogIdentity(item, configured) &&
+    configured.bodyPresets?.[bodyPreset]
+  );
 }
 
 export function resolveOverlayPlacement(

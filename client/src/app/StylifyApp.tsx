@@ -34,7 +34,10 @@ import OutfitPreview from "../features/outfit/components/OutfitPreview";
 import SavedLooksLibrary from "../features/outfit/components/SavedLooksLibrary";
 import "../styles/index.css";
 import type { BodyPreset } from "../config/bodyPresets";
-import { resolveCatalogImagePath } from "../config/overlayPlacements";
+import {
+  isItemReadyForPreset,
+  resolveCatalogImagePath,
+} from "../config/overlayPlacements";
 
 function operationError(error: unknown, fallback: string) {
   if (error instanceof Error && (
@@ -212,7 +215,7 @@ function StylifyAppContent({
 
     getOutfitSimple({
       style: styleForTab(activeStyleTab),
-      limit: 7,
+      limit: 12,
       signal: controller.signal,
     })
       .then((data: any) => {
@@ -248,7 +251,10 @@ function StylifyAppContent({
           })
         );
 
-        const dedup = uniqueBy(flat, (i) => `${i.category}__${i.image}`);
+        const readyItems = flat.filter((item) =>
+          isItemReadyForPreset(item, "rectangle")
+        );
+        const dedup = uniqueBy(readyItems, (i) => `${i.category}__${i.image}`);
         setAllItems(dedup);
         setSelectedBySlot((selected) => reconcileSelectedItems(selected, dedup));
       })
@@ -338,13 +344,20 @@ function StylifyAppContent({
     try {
       const saved = await getSavedOutfit(outfitId);
       const reopened = reopenSavedOutfit(saved);
+      const readySelected = Object.fromEntries(
+        Object.entries(reopened.selected).filter(([, item]) =>
+          isItemReadyForPreset(item, "rectangle")
+        )
+      ) as SelectedBySlot;
+      const omittedLegacyItem = Object.keys(readySelected).length <
+        Object.keys(reopened.selected).length;
       catalogAbortController.current?.abort();
       catalogAbortController.current = null;
       catalogRequestGuard.current.begin();
       setCatalogLoading(false);
-      setSelectedBySlot(reopened.selected);
+      setSelectedBySlot(readySelected);
       showToast(
-        reopened.unavailableSlots.length > 0
+        reopened.unavailableSlots.length > 0 || omittedLegacyItem
           ? "Some saved items are no longer available. The remaining items were opened."
           : "Saved look opened."
       );
@@ -657,7 +670,7 @@ function StylifyAppContent({
                 <OutfitPreview
                   avatarUrl={previewAvatarUrl}
                   selectedBySlot={selectedBySlot}
-                  layerOrder={["bottom", "top", "outerwear"]}
+                  layerOrder={["shoes", "bottom", "top", "outerwear"]}
                   width={520}
                   height={780}
                   bodyPreset={bodyPreset}
