@@ -8,6 +8,7 @@ import {
   resolveOverlayZIndex,
   type OverlayPlacement,
 } from "../../../config/overlayPlacements";
+import AppleGraySweaterWarp from "./AppleGraySweaterWarp";
 
 interface Props {
   avatarUrl: string;
@@ -38,7 +39,7 @@ export default function OutfitPreview({
   layerOrder,
   width = 360, // дефолтная ширина холста, если не передали
   height = 640, // дефолтная высота холста
-  bodyPreset
+  bodyPreset,
 }: Props) {
   return (
     <div style={{ width: "100%", display: "flex", justifyContent: "center" }}>
@@ -112,6 +113,30 @@ const rect =
             zIndex: i + 1,
           };
           const { placement, imagePath } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
+          const rectangleSource = bodyPreset === "apple" && item.id === "gray_sweater"
+            ? resolveOverlayPlacement(item, "rectangle", fallbackPlacement)
+            : null;
+          const useAppleGraySweaterWarp = rectangleSource?.source === "manifest";
+          if (useAppleGraySweaterWarp && rectangleSource) {
+            const warpBox = overlayPlacementStyle({
+              rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
+              translateXPct: 0,
+              translateYPct: 0,
+              scaleX: 1,
+              scaleY: 1,
+              transformOrigin: "center top",
+              zIndex: resolveOverlayZIndex(item, selectedBySlot, rectangleSource.placement.zIndex),
+            });
+            return (
+              <div key={`${slot}_${item.id}`} style={warpBox}>
+                <AppleGraySweaterWarp
+                  sourceUrl={rectangleSource.imagePath}
+                  sourcePlacement={rectangleSource.placement}
+                  alt={item.name}
+                />
+              </div>
+            );
+          }
           const box = overlayPlacementStyle({
             ...placement,
             zIndex: resolveOverlayZIndex(item, selectedBySlot, placement.zIndex),
