@@ -8,7 +8,8 @@ import {
   resolveOverlayZIndex,
   type OverlayPlacement,
 } from "../../../config/overlayPlacements";
-import AppleGraySweaterWarp from "./AppleGraySweaterWarp";
+import { resolveTopWarpConfig } from "../appleTopWarpConfigs";
+import TopWarpLayer from "./TopWarpLayer";
 
 interface Props {
   avatarUrl: string;
@@ -113,11 +114,11 @@ const rect =
             zIndex: i + 1,
           };
           const { placement, imagePath } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
-          const rectangleSource = bodyPreset === "apple" && item.id === "gray_sweater"
+          const topWarpConfig = resolveTopWarpConfig(item.id, bodyPreset);
+          const rectangleSource = topWarpConfig
             ? resolveOverlayPlacement(item, "rectangle", fallbackPlacement)
             : null;
-          const useAppleGraySweaterWarp = rectangleSource?.source === "manifest";
-          if (useAppleGraySweaterWarp && rectangleSource) {
+          if (topWarpConfig && rectangleSource?.source === "manifest") {
             const warpBox = overlayPlacementStyle({
               rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
               translateXPct: 0,
@@ -129,7 +130,8 @@ const rect =
             });
             return (
               <div key={`${slot}_${item.id}`} style={warpBox}>
-                <AppleGraySweaterWarp
+                <TopWarpLayer
+                  config={topWarpConfig}
                   sourceUrl={rectangleSource.imagePath}
                   sourcePlacement={rectangleSource.placement}
                   alt={item.name}

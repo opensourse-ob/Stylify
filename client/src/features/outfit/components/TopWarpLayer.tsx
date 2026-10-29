@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { OverlayPlacement } from "../../../config/overlayPlacements";
 import {
-  APPLE_GRAY_SWEATER_CANVAS,
-  getAppleGraySweaterWarp,
-} from "../appleGraySweaterWarp";
+  TOP_WARP_CANVAS,
+  getTopWarp,
+  type TopWarpConfig,
+} from "../topWarpEngine";
 
 type Props = {
+  config: TopWarpConfig;
   sourceUrl: string;
   sourcePlacement: OverlayPlacement;
   alt: string;
 };
 
-export default function AppleGraySweaterWarp({
+export default function TopWarpLayer({
+  config,
   sourceUrl,
   sourcePlacement,
   alt,
@@ -23,20 +26,19 @@ export default function AppleGraySweaterWarp({
   useEffect(() => {
     let active = true;
     setFailed(false);
-    getAppleGraySweaterWarp(sourceUrl, sourcePlacement)
+    getTopWarp(config, sourceUrl, sourcePlacement)
       .then((warped) => {
         if (!active || !canvasRef.current) return;
         const context = canvasRef.current.getContext("2d");
         if (!context) throw new Error("Canvas 2D is unavailable");
-        context.clearRect(0, 0, APPLE_GRAY_SWEATER_CANVAS.width, APPLE_GRAY_SWEATER_CANVAS.height);
+        context.clearRect(0, 0, TOP_WARP_CANVAS.width, TOP_WARP_CANVAS.height);
         context.drawImage(warped, 0, 0);
       })
       .catch(() => {
-        if (!active) return;
-        setFailed(true);
+        if (active) setFailed(true);
       });
     return () => { active = false; };
-  }, [placementSignature, sourceUrl]);
+  }, [config, placementSignature, sourceUrl]);
 
   if (failed) {
     return (
@@ -57,8 +59,8 @@ export default function AppleGraySweaterWarp({
   return (
     <canvas
       ref={canvasRef}
-      width={APPLE_GRAY_SWEATER_CANVAS.width}
-      height={APPLE_GRAY_SWEATER_CANVAS.height}
+      width={TOP_WARP_CANVAS.width}
+      height={TOP_WARP_CANVAS.height}
       role="img"
       aria-label={alt}
       style={{ width: "100%", height: "100%" }}
