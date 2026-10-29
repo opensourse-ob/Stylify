@@ -36,7 +36,7 @@ const fallback: OverlayPlacement = {
 
 const fittedTee = {
   id: "ivory_fitted_tee",
-  image: "/images/tops/ivory_fitted_tee.png",
+  image: "/images/catalog/tops/ivory_fitted_tee.png",
 };
 
 const baggyBlueJeans = {
@@ -67,14 +67,22 @@ test("catalog resolution keeps the clean product asset separate", () => {
   }), "/images/catalog/bottoms/jeans_baggy_fall_blue.png");
 });
 
-test("Rectangle resolves the baggy-jeans overlay separately from its catalog image", () => {
+function placementWithoutImage(configured: { overlayImagePath?: string } & OverlayPlacement) {
+  const { overlayImagePath: _overlayImagePath, ...placement } = configured;
+  return placement;
+}
+
+test("Rectangle resolves the baggy-jeans image separately while preserving placement", () => {
   const result = resolveOverlayPlacement(baggyBlueJeans, "rectangle", fallback);
   assert.equal(result.source, "manifest");
   assert.equal(
     result.imagePath,
     "/images/overlays/rectangle/bottoms/jeans_baggy_fall_blue.png"
   );
-  assert.deepEqual(result.placement, ITEM_OVERLAY_PLACEMENTS.bottom_001.bodyPresets?.rectangle);
+  assert.deepEqual(
+    result.placement,
+    placementWithoutImage(ITEM_OVERLAY_PLACEMENTS.bottom_001.bodyPresets!.rectangle!)
+  );
   assert.deepEqual(overlayPlacementStyle(result.placement), {
     position: "absolute",
     top: "0%",
@@ -129,10 +137,13 @@ for (const bodyPreset of ["pear", "hourglass", "apple"] as const) {
   });
 }
 
-test("Rectangle resolves to the exact verified fitted-tee placement", () => {
+test("Rectangle resolves the fitted-tee image separately while preserving placement", () => {
   const result = resolveOverlayPlacement(fittedTee, "rectangle", fallback);
   assert.equal(result.source, "manifest");
-  assert.deepEqual(result.placement, ITEM_OVERLAY_PLACEMENTS.ivory_fitted_tee.bodyPresets?.rectangle);
+  assert.deepEqual(
+    result.placement,
+    placementWithoutImage(ITEM_OVERLAY_PLACEMENTS.ivory_fitted_tee.bodyPresets!.rectangle!)
+  );
   assert.deepEqual(overlayPlacementStyle(result.placement), {
     position: "absolute",
     top: "0%",
