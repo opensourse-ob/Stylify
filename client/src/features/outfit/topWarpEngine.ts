@@ -1,4 +1,4 @@
-import type { OverlayPlacement } from "../../config/overlayPlacements";
+import type { OverlayPlacement } from "../../config/overlayPlacements.js";
 
 export const TOP_WARP_CANVAS = { width: 1024, height: 1536 } as const;
 

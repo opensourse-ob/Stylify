@@ -301,7 +301,7 @@ test("OutfitPreview renders the avatar image when a URL is available", async () 
 
 test("top-warp cache identity changes with only the avatar generation ID", async () => {
   const { topWarpCacheKey } = await import(
-    "../../client/src/features/outfit/topWarpEngine.ts"
+    "../../client/src/features/outfit/topWarpEngine.js"
   );
   const config = {
     itemId: "gray_sweater",
@@ -315,7 +315,7 @@ test("top-warp cache identity changes with only the avatar generation ID", async
     translateYPct: 0,
     scaleX: 1,
     scaleY: 1,
-    transformOrigin: "center top",
+    transformOrigin: "center top" as const,
     zIndex: 3,
   };
 
