@@ -104,11 +104,14 @@ export async function buildPilotTopGeometryFixtures(repositoryRoot: string): Pro
       sourcePlacementSignature: placementSignature(definition.sourcePlacement),
       sourceAvatarChecksum: RECTANGLE_AVATAR_CHECKSUM,
       category: "top",
-      fitIntent: definition.itemId === "gray_sweater" ? "relaxed" : "oversized",
+      fitIntent: "oversized",
       textureSensitivity: definition.textureSensitivity,
       createdBy: "canonical-pilot-fixture",
     });
     const corrected = applyGarmentGeometryCorrections(draft, definition.corrections);
-    return approveGarmentGeometryProfile(corrected, "canonical-pilot-approver", "2026-10-30T00:00:00.000Z");
+    return {
+      ...approveGarmentGeometryProfile(corrected, "canonical-pilot-approver", "2026-10-30T00:00:00.000Z"),
+      provenanceKind: "system" as const,
+    };
   }));
 }

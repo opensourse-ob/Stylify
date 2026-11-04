@@ -136,7 +136,8 @@ export type GarmentGeometryProfile = Readonly<{
   validation: GarmentGeometryValidationResult;
   status: GarmentGeometryStatus;
   profileVersion: number;
-  createdBy: string;
+  provenanceKind?: "human" | "system";
+  createdBy: string | null;
   createdAt?: string;
   approvedBy?: string | null;
   approvedAt?: string | null;
