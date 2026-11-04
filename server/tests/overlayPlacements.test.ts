@@ -298,3 +298,33 @@ test("OutfitPreview renders the avatar image when a URL is available", async () 
   assert.equal(avatarLayer.props.children.type, "img");
   assert.equal(avatarLayer.props.children.props.src, "blob:test-avatar");
 });
+
+test("top-warp cache identity changes with only the avatar generation ID", async () => {
+  const { topWarpCacheKey } = await import(
+    "../../client/src/features/outfit/topWarpEngine.ts"
+  );
+  const config = {
+    itemId: "gray_sweater",
+    destinationPreset: "apple" as const,
+    cacheVersion: 6,
+    triangles: [],
+  };
+  const placement = {
+    rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
+    translateXPct: 0,
+    translateYPct: 0,
+    scaleX: 1,
+    scaleY: 1,
+    transformOrigin: "center top",
+    zIndex: 3,
+  };
+
+  assert.notEqual(
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, 34),
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, 36)
+  );
+  assert.notEqual(
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, null, "blob:avatar-one"),
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, null, "blob:avatar-two")
+  );
+});

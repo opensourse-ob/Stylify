@@ -13,6 +13,7 @@ import TopWarpLayer from "./TopWarpLayer";
 
 interface Props {
   avatarUrl: string;
+  avatarGenerationId?: number | null;
   selectedBySlot: SelectedBySlot;
   layerOrder: Slot[];
   width?: number;
@@ -36,6 +37,7 @@ function isDress(item: Item) {
 // Главный компонент «примерочной»
 export default function OutfitPreview({
   avatarUrl,
+  avatarGenerationId,
   selectedBySlot,
   layerOrder,
   width = 360, // дефолтная ширина холста, если не передали
@@ -134,6 +136,8 @@ const rect =
                   config={topWarpConfig}
                   sourceUrl={rectangleSource.imagePath}
                   sourcePlacement={rectangleSource.placement}
+                  avatarGenerationId={avatarGenerationId}
+                  avatarUrl={avatarUrl}
                   alt={item.name}
                 />
               </div>

@@ -10,6 +10,8 @@ type Props = {
   config: TopWarpConfig;
   sourceUrl: string;
   sourcePlacement: OverlayPlacement;
+  avatarGenerationId?: number | null;
+  avatarUrl: string;
   alt: string;
 };
 
@@ -17,6 +19,8 @@ export default function TopWarpLayer({
   config,
   sourceUrl,
   sourcePlacement,
+  avatarGenerationId,
+  avatarUrl,
   alt,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -26,7 +30,7 @@ export default function TopWarpLayer({
   useEffect(() => {
     let active = true;
     setFailed(false);
-    getTopWarp(config, sourceUrl, sourcePlacement)
+    getTopWarp(config, sourceUrl, sourcePlacement, avatarGenerationId, avatarUrl)
       .then((warped) => {
         if (!active || !canvasRef.current) return;
         const context = canvasRef.current.getContext("2d");
@@ -38,7 +42,7 @@ export default function TopWarpLayer({
         if (active) setFailed(true);
       });
     return () => { active = false; };
-  }, [config, placementSignature, sourceUrl]);
+  }, [avatarGenerationId, avatarUrl, config, placementSignature, sourceUrl]);
 
   if (failed) {
     return (

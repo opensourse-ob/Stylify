@@ -110,6 +110,20 @@ function placementKey(placement: OverlayPlacement) {
   ].join(":");
 }
 
+export function topWarpCacheKey(
+  config: TopWarpConfig,
+  sourceUrl: string,
+  sourcePlacement: OverlayPlacement,
+  avatarGenerationId?: number | null,
+  avatarUrl = ""
+) {
+  const configKey = `${config.itemId}>${config.destinationPreset}`;
+  const avatarKey = avatarGenerationId == null
+    ? `url:${avatarUrl}`
+    : `generation:${avatarGenerationId}`;
+  return `${configKey}|v${config.cacheVersion}|${avatarKey}|${sourceUrl}|${placementKey(sourcePlacement)}`;
+}
+
 function loadImage(sourceUrl: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
@@ -205,7 +219,9 @@ async function createWarpedTop(
 export function getTopWarp(
   config: TopWarpConfig,
   sourceUrl: string,
-  sourcePlacement: OverlayPlacement
+  sourcePlacement: OverlayPlacement,
+  avatarGenerationId?: number | null,
+  avatarUrl = ""
 ) {
   const configKey = `${config.itemId}>${config.destinationPreset}`;
   if (warpCache.versions.get(configKey) !== config.cacheVersion) {
@@ -214,7 +230,7 @@ export function getTopWarp(
     }
     warpCache.versions.set(configKey, config.cacheVersion);
   }
-  const key = `${configKey}|v${config.cacheVersion}|${sourceUrl}|${placementKey(sourcePlacement)}`;
+  const key = topWarpCacheKey(config, sourceUrl, sourcePlacement, avatarGenerationId, avatarUrl);
   const cached = warpCache.entries.get(key);
   if (cached) return cached;
   const pending = createWarpedTop(config, sourceUrl, sourcePlacement).catch((error) => {

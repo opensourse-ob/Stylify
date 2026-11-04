@@ -68,6 +68,7 @@ function StylifyAppContent({
 
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarGenerationId, setAvatarGenerationId] = useState<number | null>(null);
   const [activeStyleTab, setActiveStyleTab] = useState<StyleTab>("All");
   const [displayName, setDisplayName] = useState("");
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -174,6 +175,8 @@ function StylifyAppContent({
   async function loadLatestAvatar() {
     if (!currentUserId) return;
 
+    setAvatarGenerationId(null);
+
     try {
       const latest = await getLatestAvatarGeneration(currentUserId);
 
@@ -186,6 +189,7 @@ function StylifyAppContent({
           return;
         }
         avatarObjectUrl = objectUrl;
+        setAvatarGenerationId(latest.id);
         setAvatarUrl(objectUrl);
       }
     } catch (err) {
@@ -669,6 +673,7 @@ function StylifyAppContent({
               >
                 <OutfitPreview
                   avatarUrl={previewAvatarUrl}
+                  avatarGenerationId={avatarGenerationId}
                   selectedBySlot={selectedBySlot}
                   layerOrder={["shoes", "bottom", "top", "outerwear"]}
                   width={520}
