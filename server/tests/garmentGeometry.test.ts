@@ -29,6 +29,7 @@ import {
 import { normalizedPoint } from "../services/avatarGeometryCoordinates";
 import { createGarmentGeometryReviewDocument } from "../services/garmentGeometryReviewDocument";
 import { createGarmentFitQaReport } from "../services/garmentFitQa";
+import { resolveAdaptiveTopFit } from "../services/adaptiveTopFitResolver";
 
 const repositoryRoot = path.resolve(process.cwd(), "..");
 const sourcePlacement = {
@@ -48,6 +49,54 @@ const avatarProfileId = (avatar: (typeof CANONICAL_AVATAR_GEOMETRY_FIXTURES)[num
   avatar.declaredBodyPreset === "rectangle"
     ? "canonical-avatar-34-rectangle-v1"
     : "canonical-avatar-36-apple-v1";
+
+const acceptedMetrics = {
+  maxDisplacement: 1, minAreaRatio: 0.9, maxAreaRatio: 1.1,
+  minLocalScale: 0.9, maxLocalScale: 1.1,
+  minLocalScaleX: 0.9, maxLocalScaleX: 1.1,
+  minLocalScaleY: 0.9, maxLocalScaleY: 1.1,
+  maxShear: 0.05, foldovers: 0,
+};
+
+async function adaptiveResolverFixture() {
+  const [garment] = await buildPilotTopGeometryFixtures(repositoryRoot);
+  const rectangle = CANONICAL_AVATAR_GEOMETRY_FIXTURES[0];
+  const apple = CANONICAL_AVATAR_GEOMETRY_FIXTURES[1];
+  const input = {
+    itemId: garment.itemId,
+    category: "top",
+    fitIntent: "regular",
+    wearSource: {
+      imagePath: garment.sourceImagePath,
+      sha256: garment.sourceImageSha256,
+      width: garment.sourceDimensions.width,
+      height: garment.sourceDimensions.height,
+    },
+    avatarGenerationId: rectangle.avatarGenerationId,
+    avatarImage: rectangle.image,
+    destinationBodyPreset: "rectangle" as const,
+  };
+  const garmentRepository = {
+    findApprovedWearSourceExact: async (identity: typeof input.wearSource & { itemId: string; sourceImagePath: string; sourceImageSha256: string; sourceWidth: number; sourceHeight: number }) => (
+      identity.itemId === garment.itemId &&
+      identity.sourceImagePath === garment.sourceImagePath &&
+      identity.sourceImageSha256 === garment.sourceImageSha256 &&
+      identity.sourceWidth === garment.sourceDimensions.width &&
+      identity.sourceHeight === garment.sourceDimensions.height
+        ? { id: "garment-profile", profile: garment }
+        : null
+    ),
+  };
+  const avatarRepository = {
+    findValidExact: async (generationId: number, checksum: string) => {
+      const profile = [rectangle, apple].find((candidate) => (
+        candidate.avatarGenerationId === generationId && candidate.image.sha256 === checksum
+      ));
+      return profile ? { id: avatarProfileId(profile), profile } : null;
+    },
+  };
+  return { garment, rectangle, apple, input, garmentRepository, avatarRepository };
+}
 
 async function writeSyntheticGarment(filePath: string, opaqueBackground = false) {
   const width = 64;
@@ -306,4 +355,92 @@ test("migration keeps geometry writes server-only and versioned", async () => {
   assert.match(migration, /enable row level security/);
   assert.match(migration, /revoke all privileges .* anon, authenticated/);
   assert.doesNotMatch(migration, /create policy/i);
+});
+
+test("adaptive resolver returns Rectangle source geometry as usable identity", async () => {
+  const fixture = await adaptiveResolverFixture();
+  const result = await resolveAdaptiveTopFit(fixture.input, fixture);
+  assert.equal(result.status, "usable");
+  if (result.status === "usable") assert.equal(result.solverResult.status, "identity");
+});
+
+test("adaptive resolver returns an accepted Apple solver result as usable", async () => {
+  const fixture = await adaptiveResolverFixture();
+  const input = {
+    ...fixture.input,
+    avatarGenerationId: fixture.apple.avatarGenerationId,
+    avatarImage: fixture.apple.image,
+    destinationBodyPreset: "apple" as const,
+  };
+  const result = await resolveAdaptiveTopFit(input, {
+    ...fixture,
+    fit: ({ garmentGeometry }) => ({
+      status: "accepted", cacheKey: "accepted", triangles: [],
+      metrics: acceptedMetrics, sourcePlacement: garmentGeometry.sourcePlacement,
+    }),
+  });
+  assert.equal(result.status, "usable");
+  if (result.status === "usable") assert.equal(result.solverResult.status, "accepted");
+});
+
+test("adaptive resolver converts rejected meshes to a triangle-free fallback", async () => {
+  const fixture = await adaptiveResolverFixture();
+  const result = await resolveAdaptiveTopFit(fixture.input, {
+    ...fixture,
+    fit: () => ({
+      status: "rejected", cacheKey: "rejected",
+      triangles: [{ region: "torso", source: [] as never, destination: [] as never }],
+      reason: "ACCEPTANCE_GATE_FAILED", failedGates: ["MAX_SHEAR"],
+      reviewRequirements: [], metrics: acceptedMetrics,
+    }),
+  });
+  assert.deepEqual(result, { status: "fallback", reason: "SOLVER_REJECTED", triangles: [] });
+});
+
+test("adaptive resolver falls back when the approved garment profile is missing", async () => {
+  const fixture = await adaptiveResolverFixture();
+  const result = await resolveAdaptiveTopFit(fixture.input, {
+    ...fixture,
+    garmentRepository: { findApprovedWearSourceExact: async () => null },
+  });
+  assert.deepEqual(result, { status: "fallback", reason: "GARMENT_PROFILE_NOT_FOUND", triangles: [] });
+});
+
+test("adaptive resolver rejects an avatar checksum mismatch", async () => {
+  const fixture = await adaptiveResolverFixture();
+  const result = await resolveAdaptiveTopFit({
+    ...fixture.input,
+    avatarImage: { ...fixture.input.avatarImage, sha256: "f".repeat(64) },
+  }, fixture);
+  assert.deepEqual(result, { status: "fallback", reason: "AVATAR_GEOMETRY_NOT_FOUND", triangles: [] });
+});
+
+test("adaptive resolver rejects unsupported garment categories before profile access", async () => {
+  const fixture = await adaptiveResolverFixture();
+  let profileReads = 0;
+  const result = await resolveAdaptiveTopFit({ ...fixture.input, category: "bottoms" }, {
+    ...fixture,
+    garmentRepository: {
+      findApprovedWearSourceExact: async () => { profileReads += 1; return null; },
+    },
+  });
+  assert.deepEqual(result, { status: "fallback", reason: "UNSUPPORTED_CATEGORY", triangles: [] });
+  assert.equal(profileReads, 0);
+});
+
+test("adaptive resolver passes trusted fitted and oversized intents without mutating the profile", async () => {
+  const fixture = await adaptiveResolverFixture();
+  const observed: string[] = [];
+  const originalIntent = fixture.garment.fitIntent;
+  const fit = ({ garmentGeometry }: Parameters<typeof fitGarment>[0]) => {
+    observed.push(garmentGeometry.fitIntent);
+    return {
+      status: "accepted" as const, cacheKey: garmentGeometry.fitIntent, triangles: [],
+      metrics: acceptedMetrics, sourcePlacement: garmentGeometry.sourcePlacement,
+    };
+  };
+  await resolveAdaptiveTopFit({ ...fixture.input, fitIntent: "fitted" }, { ...fixture, fit });
+  await resolveAdaptiveTopFit({ ...fixture.input, fitIntent: "oversized" }, { ...fixture, fit });
+  assert.deepEqual(observed, ["fitted", "oversized"]);
+  assert.equal(fixture.garment.fitIntent, originalIntent);
 });

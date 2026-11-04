@@ -4,6 +4,13 @@ import type { GarmentGeometryProfile } from "../types/garmentGeometry";
 export type StoredGarmentGeometryProfile = Readonly<{ id: string; profile: GarmentGeometryProfile }>;
 
 export interface GarmentGeometryProfileRepository {
+  findApprovedWearSourceExact(identity: Readonly<{
+    itemId: string;
+    sourceImagePath: string;
+    sourceImageSha256: string;
+    sourceWidth: number;
+    sourceHeight: number;
+  }>): Promise<StoredGarmentGeometryProfile | null>;
   findApprovedExact(identity: Readonly<{
     itemId: string;
     sourceImageSha256: string;
@@ -103,6 +110,21 @@ function values(profile: GarmentGeometryProfile) {
 
 export function createGarmentGeometryProfileRepository(pool: Pool): GarmentGeometryProfileRepository {
   return {
+    async findApprovedWearSourceExact(identity) {
+      const result = await pool.query<GarmentGeometryRow>(
+        `SELECT * FROM garment_geometry_profiles
+         WHERE item_id = $1 AND source_image_path = $2
+           AND source_image_sha256 = $3
+           AND source_width = $4 AND source_height = $5
+           AND profile_status = 'approved'
+         ORDER BY profile_version DESC LIMIT 1`,
+        [identity.itemId, identity.sourceImagePath, identity.sourceImageSha256,
+          identity.sourceWidth, identity.sourceHeight]
+      );
+      return result.rows[0]
+        ? { id: result.rows[0].id, profile: deserializeGarmentGeometryProfile(result.rows[0]) }
+        : null;
+    },
     async findApprovedExact(identity) {
       const result = await pool.query<GarmentGeometryRow>(
         `SELECT * FROM garment_geometry_profiles
