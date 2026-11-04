@@ -1,8 +1,15 @@
-import type { Item, SelectedBySlot, Slot } from "./types.js";
+import type { FitIntent, Item, SelectedBySlot, Slot } from "./types.js";
 
 export const STYLE_TABS = ["All", "Casual", "Sport", "Classic"] as const;
 export type StyleTab = (typeof STYLE_TABS)[number];
 export type CatalogStyle = "all" | "casual" | "sport" | "classic";
+const FIT_INTENTS: readonly FitIntent[] = ["fitted", "regular", "relaxed", "oversized"];
+
+export function normalizeFitIntent(value: unknown): FitIntent {
+  return typeof value === "string" && FIT_INTENTS.includes(value as FitIntent)
+    ? value as FitIntent
+    : "regular";
+}
 
 export function styleForTab(tab: StyleTab): CatalogStyle {
   return tab.toLowerCase() as CatalogStyle;

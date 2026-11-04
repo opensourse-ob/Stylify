@@ -4,7 +4,8 @@ export const CATALOG_STYLES = ["all", "casual", "sport", "classic"] as const;
 export type CatalogStyle = (typeof CATALOG_STYLES)[number];
 
 export const CATALOG_SQL = `
-SELECT i.id, i.name, i.category, i.image, i.style_tags, i.z_index
+SELECT i.id, i.name, i.category, i.image, i.style_tags, i.z_index,
+       i.fit_intent AS "fitIntent"
 FROM items i
 WHERE i.category = $1
   AND (

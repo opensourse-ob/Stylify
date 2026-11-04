@@ -23,6 +23,7 @@ import {
 } from "../features/outfit/savedOutfits";
 import {
   createLatestRequestGuard,
+  normalizeFitIntent,
   reconcileSelectedItems,
   STYLE_TABS,
   styleForTab,
@@ -249,6 +250,7 @@ function StylifyAppContent({
               name: it.name,
               image,
               category,
+              fitIntent: normalizeFitIntent(it.fitIntent),
               style_tags,
               seasons,
             } as Item;

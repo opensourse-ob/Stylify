@@ -65,6 +65,7 @@ export function reopenSavedOutfit(outfit: SavedOutfit) {
       name: saved.item.name,
       category: slot,
       image: resolveCatalogImagePath({ id: saved.item.id, image: saved.item.image }),
+      fitIntent: "regular",
       ...(saved.item.style_tags ? { style_tags: saved.item.style_tags } : {}),
     };
   }

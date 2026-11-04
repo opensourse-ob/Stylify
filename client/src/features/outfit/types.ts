@@ -1,11 +1,13 @@
 // Категории одежд
 export type Slot = "top" | "bottom" | "shoes" | "outerwear";
+export type FitIntent = "fitted" | "regular" | "relaxed" | "oversized";
 
 export interface Item {
   id: string;
   name: string;
   category: Slot; // нормализуем в единственное число
   image: string; // "/images/..."
+  fitIntent?: FitIntent;
   // опциональные поля, могут приходить с бэка
   style?: string | null;
   style_tags?: string[]; // ← массив стилей

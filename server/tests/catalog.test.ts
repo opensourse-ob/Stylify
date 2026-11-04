@@ -4,6 +4,7 @@ import type { Request, Response } from "express";
 import {
   buildCatalogQuery,
   createLatestRequestGuard,
+  normalizeFitIntent,
   reconcileSelectedItems,
   styleForTab,
 } from "../../client/src/features/outfit/catalogState";
@@ -110,6 +111,24 @@ test("per-category limits preserve multiple categories", async () => {
   assert.match(CATALOG_SQL, /ORDER BY i\.category ASC, i\.id ASC/);
 });
 
+test("catalog API returns the selected fit intent as fitIntent", async () => {
+  const handler = createGetOutfit(async () => ({
+    rows: [{ id: "gray_sweater", category: "tops", fitIntent: "oversized" }],
+  }));
+  const { response, state } = responseRecorder();
+  await handler({ query: { limit: "1" } } as unknown as Request, response);
+  const body = state.body as Record<string, Array<{ fitIntent: string }>>;
+  assert.equal(body.tops[0].fitIntent, "oversized");
+  assert.match(CATALOG_SQL, /i\.fit_intent AS "fitIntent"/);
+});
+
+test("client fit-intent normalization preserves supported values and safely defaults others", () => {
+  assert.equal(normalizeFitIntent("oversized"), "oversized");
+  assert.equal(normalizeFitIntent("fitted"), "fitted");
+  assert.equal(normalizeFitIntent(undefined), "regular");
+  assert.equal(normalizeFitIntent("unsupported"), "regular");
+});
+
 test("an older slower catalog response cannot replace the newer visible result", async () => {
   const guard = createLatestRequestGuard();
   let visible = "initial";
@@ -137,9 +156,10 @@ test("an older slower catalog response cannot replace the newer visible result",
   assert.equal(visible, "newer");
 });
 
-test("available outfit selections remain and unavailable selections are cleared", () => {
-  const top: Item = { id: "top-1", name: "Top", category: "top", image: "/top.png" };
-  const shoes: Item = { id: "shoes-2", name: "Shoes", category: "shoes", image: "/shoes.png" };
+test("available outfit selections retain fit intent and unavailable selections are cleared", () => {
+  const top: Item = { id: "top-1", name: "Top", category: "top", image: "/top.png", fitIntent: "oversized" };
+  const shoes: Item = { id: "shoes-2", name: "Shoes", category: "shoes", image: "/shoes.png", fitIntent: "regular" };
   const selected: SelectedBySlot = { top, shoes };
   assert.deepEqual(reconcileSelectedItems(selected, [top]), { top });
+  assert.equal(reconcileSelectedItems(selected, [top]).top?.fitIntent, "oversized");
 });
