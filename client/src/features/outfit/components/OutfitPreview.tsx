@@ -2,6 +2,7 @@
 import type { Item, Slot, SelectedBySlot } from "../types";
 import { LAYOUT_PRESETS } from "../../../config/layoutPresets";
 import type { BodyPreset } from "../../../config/bodyPresets";
+import { bodyLandmarkProfiles } from "../../../config/bodyLandmarkProfiles";
 import {
   overlayPlacementStyle,
   resolveOverlayPlacement,
@@ -9,6 +10,7 @@ import {
   type OverlayPlacement,
 } from "../../../config/overlayPlacements";
 import { resolveTopWarpConfig } from "../appleTopWarpConfigs";
+import { calculateAdaptiveAffinePlacement } from "../adaptiveAffinePlacement";
 import TopWarpLayer from "./TopWarpLayer";
 
 interface Props {
@@ -115,9 +117,9 @@ const rect =
             transformOrigin: "center center",
             zIndex: i + 1,
           };
-          const { placement, imagePath } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
+          let { placement, imagePath } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
           const topWarpConfig = resolveTopWarpConfig(item.id, bodyPreset);
-          const rectangleSource = topWarpConfig
+          const rectangleSource = bodyPreset === "apple"
             ? resolveOverlayPlacement(item, "rectangle", fallbackPlacement)
             : null;
           if (topWarpConfig && rectangleSource?.source === "manifest") {
@@ -142,6 +144,31 @@ const rect =
                 />
               </div>
             );
+          }
+          if (bodyPreset === "apple" && item.category === "shoes"
+            && rectangleSource?.source === "manifest") {
+            placement = rectangleSource.placement;
+            imagePath = rectangleSource.imagePath;
+          }
+          if (bodyPreset === "apple" && item.category !== "shoes"
+            && rectangleSource?.source === "manifest") {
+            const affine = calculateAdaptiveAffinePlacement({
+              calibratedPlacement: rectangleSource.placement,
+              category: item.category === "top"
+                ? "tops"
+                : item.category === "bottom"
+                  ? "bottoms"
+                  : item.category,
+              fitIntent: item.fitIntent ?? "regular",
+              sourceBodyPreset: "rectangle",
+              destinationBodyPreset: "apple",
+              sourceLandmarks: bodyLandmarkProfiles.rectangle,
+              destinationLandmarks: bodyLandmarkProfiles.apple,
+            });
+            placement = affine.status === "accepted"
+              ? affine.placement
+              : rectangleSource.placement;
+            imagePath = rectangleSource.imagePath;
           }
           const box = overlayPlacementStyle({
             ...placement,
