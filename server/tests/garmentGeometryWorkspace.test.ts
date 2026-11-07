@@ -9,6 +9,36 @@ import {
   validatePngFile,
   validatePrototypeDimensions,
 } from "../../client/src/features/garmentGeometry/garmentGeometryWorkspaceModel.js";
+import {
+  analyzeAlphaPixels,
+  hasPngSignature,
+  validateAlphaCoverage,
+  validateWearPng,
+  type WearPngInput,
+} from "../../client/src/features/garmentGeometry/wearPngValidation.js";
+
+const signature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+const file = (bytes = signature, overrides: Partial<{ name: string; type: string }> = {}) => Object.assign(
+  new Blob([bytes], { type: overrides.type ?? "image/png" }),
+  { name: overrides.name ?? "garment.png" },
+) as WearPngInput;
+const rgba = (...alphas: number[]) => {
+  const pixels = new Uint8ClampedArray(alphas.length * 4);
+  alphas.forEach((alpha, index) => { pixels[index * 4 + 3] = alpha; });
+  return pixels;
+};
+const solidAlphaPixels = (pixelCount: number, alpha: number) => {
+  const pixels = new Uint8ClampedArray(pixelCount * 4);
+  for (let index = 3; index < pixels.length; index += 4) pixels[index] = alpha;
+  return pixels;
+};
+const dependencies = (alphas: number[], decodeError = false) => ({
+  decode: async () => {
+    if (decodeError) throw new Error("corrupt");
+    return { width: alphas.length, height: 1, pixels: rgba(...alphas) };
+  },
+  digest: (bytes: ArrayBuffer) => crypto.subtle.digest("SHA-256", bytes),
+});
 
 test("category selection returns independent category-specific templates", () => {
   const top = createCategoryTemplate("tops");
@@ -66,4 +96,70 @@ test("reset returns a fresh unmodified category template", () => {
   assert.notDeepEqual(changed, reset);
   assert.deepEqual(reset, template);
   assert.notEqual(reset, template);
+});
+
+test("valid PNG signature is checked from bytes", () => {
+  assert.equal(hasPngSignature(signature.buffer), true);
+  assert.equal(hasPngSignature(Uint8Array.from([0, 80, 78, 71, 13, 10, 26, 10]).buffer), false);
+});
+
+test("false extension, MIME, and signature are rejected", async () => {
+  assert.equal((await validateWearPng(file(signature, { name: "garment.jpg" }), dependencies([0, 255]))).status, "invalid");
+  assert.equal((await validateWearPng(file(signature, { type: "image/jpeg" }), dependencies([0, 255]))).status, "invalid");
+  assert.equal((await validateWearPng(file(Uint8Array.from([1, 2, 3])), dependencies([0, 255]))).error,
+    "File does not contain a valid PNG signature.");
+});
+
+test("fully opaque and fully transparent decoded images are rejected", async () => {
+  const opaque = await validateWearPng(file(), {
+    ...dependencies([255]), decode: async () => ({ width: 1024, height: 1536, pixels: solidAlphaPixels(1024 * 1536, 255) }),
+  });
+  const transparent = await validateWearPng(file(), {
+    ...dependencies([0]), decode: async () => ({ width: 1024, height: 1536, pixels: solidAlphaPixels(1024 * 1536, 0) }),
+  });
+  assert.equal(opaque.error, "Transparent background coverage must be at least 5%.");
+  assert.equal(transparent.error, "Visible garment coverage must be at least 1%.");
+});
+
+test("mixed alpha is accepted with deterministic checksum metadata", async () => {
+  const pixels = solidAlphaPixels(1024 * 1536, 0);
+  for (let index = 3; index < pixels.length / 2; index += 4) pixels[index] = 255;
+  const deps = { ...dependencies([0, 255]), decode: async () => ({ width: 1024, height: 1536, pixels }) };
+  const first = await validateWearPng(file(), deps);
+  const second = await validateWearPng(file(), deps);
+  assert.equal(first.status, "valid");
+  assert.deepEqual(first, second);
+  if (first.status === "valid") {
+    assert.match(first.metadata.sha256, /^[0-9a-f]{64}$/);
+    assert.equal(first.metadata.visiblePixelCount, 1024 * 1536 / 2);
+    assert.equal(first.metadata.transparentPixelCount, 1024 * 1536 / 2);
+    assert.equal(first.metadata.visiblePixelRatio, 0.5);
+    assert.equal(first.metadata.transparentPixelRatio, 0.5);
+  }
+});
+
+test("one transparent pixel and just below five percent transparency fail", () => {
+  const oneTransparent = solidAlphaPixels(100, 255);
+  oneTransparent[3] = 0;
+  assert.equal(validateAlphaCoverage(analyzeAlphaPixels(oneTransparent)),
+    "Transparent background coverage must be at least 5%.");
+
+  const belowBoundary = solidAlphaPixels(100, 255);
+  for (let index = 0; index < 4; index += 1) belowBoundary[index * 4 + 3] = 0;
+  assert.equal(validateAlphaCoverage(analyzeAlphaPixels(belowBoundary)),
+    "Transparent background coverage must be at least 5%.");
+});
+
+test("exactly five percent transparency passes the alpha thresholds", () => {
+  const boundary = solidAlphaPixels(100, 255);
+  for (let index = 0; index < 5; index += 1) boundary[index * 4 + 3] = 0;
+  const result = analyzeAlphaPixels(boundary);
+  assert.equal(result.transparentPixelRatio, 0.05);
+  assert.equal(validateAlphaCoverage(result), null);
+});
+
+test("corrupted image decode fails safely", async () => {
+  const result = await validateWearPng(file(), dependencies([0, 255], true));
+  assert.equal(result.status, "invalid");
+  assert.equal(result.error, "PNG could not be decoded.");
 });
