@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import GarmentGeometryEditor from "./GarmentGeometryEditor";
+import { analyzeTopGarment, GarmentProposalRequestError } from "../../api/client";
 import {
   applyWorkspaceCorrection,
   createCategoryTemplate,
   releaseObjectUrl,
   replaceObjectUrl,
+  upsertCorrection,
+  workspaceGeometryFromProposal,
+  type GarmentProposalIdentity,
   type WorkspaceCategory,
   type WorkspaceFitIntent,
 } from "./garmentGeometryWorkspaceModel";
+import type { GarmentGeometryCorrection } from "./garmentGeometryEditorModel";
 import {
   validateWearPng,
   type WearPngSourceMetadata,
@@ -16,6 +21,7 @@ import {
 
 const categories: readonly WorkspaceCategory[] = ["tops", "bottoms", "outerwear", "shoes"];
 const fitIntents: readonly WorkspaceFitIntent[] = ["fitted", "regular", "relaxed", "oversized"];
+type AnalysisState = "idle" | "analyzing" | "success" | "validation_error" | "unauthorized" | "forbidden" | "server_error";
 
 export default function GarmentGeometryWorkspace() {
   const [itemName, setItemName] = useState("");
@@ -24,6 +30,11 @@ export default function GarmentGeometryWorkspace() {
   const [geometry, setGeometry] = useState(() => createCategoryTemplate("tops"));
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [validation, setValidation] = useState<WearPngValidationResult | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [proposalIdentity, setProposalIdentity] = useState<GarmentProposalIdentity | null>(null);
+  const [proposalGeometry, setProposalGeometry] = useState<ReturnType<typeof createCategoryTemplate> | null>(null);
+  const [corrections, setCorrections] = useState<readonly GarmentGeometryCorrection[]>([]);
+  const [analysisState, setAnalysisState] = useState<AnalysisState>("idle");
   const objectUrlRef = useRef<string | null>(null);
   const validationRequestRef = useRef(0);
 
@@ -32,7 +43,20 @@ export default function GarmentGeometryWorkspace() {
     releaseObjectUrl(objectUrlRef.current);
   }, []);
 
-  const resetTemplate = (nextCategory = category) => setGeometry(createCategoryTemplate(nextCategory));
+  const invalidateProposal = () => {
+    setProposalIdentity(null);
+    setProposalGeometry(null);
+    setCorrections([]);
+    setAnalysisState("idle");
+  };
+  const resetTemplate = (nextCategory = category) => {
+    if (proposalGeometry && nextCategory === "tops") {
+      setGeometry(structuredClone(proposalGeometry));
+      setCorrections([]);
+      return;
+    }
+    setGeometry(createCategoryTemplate(nextCategory));
+  };
 
   const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
@@ -43,6 +67,9 @@ export default function GarmentGeometryWorkspace() {
     objectUrlRef.current = null;
     setImageUrl(null);
     setValidation(null);
+    setSelectedFile(null);
+    invalidateProposal();
+    setGeometry(createCategoryTemplate(category));
     const result = await validateWearPng(file);
     if (validationRequestRef.current !== requestId) return;
     setValidation(result);
@@ -50,6 +77,26 @@ export default function GarmentGeometryWorkspace() {
     const nextUrl = replaceObjectUrl(null, file);
     objectUrlRef.current = nextUrl;
     setImageUrl(nextUrl);
+    setSelectedFile(file);
+  };
+
+  const analyzeGarment = async () => {
+    if (!selectedFile || validation?.status !== "valid" || category !== "tops" || analysisState === "analyzing") return;
+    setAnalysisState("analyzing");
+    try {
+      const response = await analyzeTopGarment(selectedFile, fitIntent);
+      const proposed = workspaceGeometryFromProposal(response);
+      setProposalIdentity(response.proposalIdentity);
+      setProposalGeometry(structuredClone(proposed));
+      setGeometry(proposed);
+      setCorrections([]);
+      setAnalysisState("success");
+    } catch (error) {
+      if (error instanceof GarmentProposalRequestError) {
+        setAnalysisState(error.status === 400 ? "validation_error" : error.status === 401
+          ? "unauthorized" : error.status === 403 ? "forbidden" : "server_error");
+      } else setAnalysisState("server_error");
+    }
   };
 
   const sourceMetadata: WearPngSourceMetadata | null = validation?.status === "valid"
@@ -72,7 +119,17 @@ export default function GarmentGeometryWorkspace() {
     } : null,
     coordinateSystemVersion: "garment-normalized-v1",
     geometry,
-  }), [itemName, category, fitIntent, sourceMetadata, geometry]);
+    proposalIdentity,
+    corrections,
+  }), [itemName, category, fitIntent, sourceMetadata, geometry, proposalIdentity, corrections]);
+
+  const analysisMessage = analysisState === "analyzing" ? "Analyzing garment…"
+    : analysisState === "success" ? "Garment proposal ready."
+    : analysisState === "validation_error" ? "The garment proposal input is invalid."
+    : analysisState === "unauthorized" ? "Sign-in required."
+    : analysisState === "forbidden" ? "Owner access required."
+    : analysisState === "server_error" ? "Unable to analyze the garment."
+    : null;
 
   return (
     <main style={{ minHeight: "100vh", padding: 24, background: "#f5f1ea", color: "#2d241f", fontFamily: "system-ui" }}>
@@ -86,9 +143,14 @@ export default function GarmentGeometryWorkspace() {
           <label>Category<select value={category} onChange={(event) => {
             const next = event.target.value as WorkspaceCategory;
             setCategory(next);
+            invalidateProposal();
             resetTemplate(next);
           }} style={{ display: "block", width: "100%" }}>{categories.map((value) => <option key={value}>{value}</option>)}</select></label>
-          <label>Fit intent<select value={fitIntent} onChange={(event) => setFitIntent(event.target.value as WorkspaceFitIntent)} style={{ display: "block", width: "100%" }}>{fitIntents.map((value) => <option key={value}>{value}</option>)}</select></label>
+          <label>Fit intent<select value={fitIntent} onChange={(event) => {
+            setFitIntent(event.target.value as WorkspaceFitIntent);
+            invalidateProposal();
+            setGeometry(createCategoryTemplate(category));
+          }} style={{ display: "block", width: "100%" }}>{fitIntents.map((value) => <option key={value}>{value}</option>)}</select></label>
           <label>Transparent garment PNG<input type="file" accept="image/png,.png" onChange={selectFile} style={{ display: "block", width: "100%" }} /></label>
           {validation ? <div>
             <b>File:</b> {validation.metadata.filename ?? "—"}<br />
@@ -106,6 +168,9 @@ export default function GarmentGeometryWorkspace() {
             <b>Error:</b> {validation.error ?? "none"}
           </div> : null}
           {validation?.error ? <div role="alert" style={{ color: "#a00" }}>{validation.error}</div> : null}
+          {category !== "tops" ? <div role="status">Geometry analysis is not supported yet</div> : null}
+          <button type="button" disabled={!selectedFile || validation?.status !== "valid" || category !== "tops" || analysisState === "analyzing"} onClick={analyzeGarment}>Analyze garment</button>
+          {analysisMessage ? <div role="status">{analysisMessage}</div> : null}
           <button type="button" onClick={() => resetTemplate()}>Reset to template</button>
         </form>
         <div style={{ background: "repeating-conic-gradient(#fff 0 25%,#ddd 0 50%) 50%/24px 24px", maxWidth: 640 }}>
@@ -115,7 +180,10 @@ export default function GarmentGeometryWorkspace() {
             contour={geometry.contour}
             pointAnchors={geometry.pointAnchors}
             segmentAnchors={geometry.segmentAnchors}
-            onChange={(correction) => setGeometry((current) => applyWorkspaceCorrection(current, correction))}
+            onChange={(correction) => {
+              setGeometry((current) => applyWorkspaceCorrection(current, correction));
+              if (proposalIdentity) setCorrections((current) => upsertCorrection(current, correction));
+            }}
           /> : <div style={{ padding: 40, lineHeight: 1.5 }}>Select a valid 1024×1536 transparent PNG to begin.</div>}
         </div>
         <pre style={{ margin: 0, padding: 14, maxHeight: "80vh", overflow: "auto", background: "#211c19", color: "#f7efe6", whiteSpace: "pre-wrap", fontSize: 12 }}>{JSON.stringify(profilePreview, null, 2)}</pre>

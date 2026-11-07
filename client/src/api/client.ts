@@ -6,6 +6,10 @@ import type {
   SavedOutfit,
   SaveOutfitPayload,
 } from "../features/outfit/savedOutfits";
+import type {
+  GarmentProposalResponse,
+  WorkspaceFitIntent,
+} from "../features/garmentGeometry/garmentGeometryWorkspaceModel";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -48,6 +52,32 @@ async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = 
     throw new Error("You do not have permission to access this resource.");
   }
   return response;
+}
+
+export class GarmentProposalRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Garment proposal request failed: ${status}`);
+  }
+}
+
+export async function analyzeTopGarment(file: File, fitIntent: WorkspaceFitIntent) {
+  const formData = new FormData();
+  formData.append("wearPng", file);
+  formData.append("payload", JSON.stringify({ category: "tops", fitIntent }));
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`${API_BASE}/api/owner/garment-draft-proposals`, {
+      method: "POST",
+      body: formData,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("sign in")) throw new GarmentProposalRequestError(401);
+    if (message.includes("permission")) throw new GarmentProposalRequestError(403);
+    throw error;
+  }
+  if (!response.ok) throw new GarmentProposalRequestError(response.status);
+  return response.json() as Promise<GarmentProposalResponse>;
 }
 
 export async function saveOutfit(payload: SaveOutfitPayload) {

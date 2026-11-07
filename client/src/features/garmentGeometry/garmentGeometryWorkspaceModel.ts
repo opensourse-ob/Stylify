@@ -8,6 +8,41 @@ import type {
 export type WorkspaceCategory = "tops" | "bottoms" | "outerwear" | "shoes";
 export type WorkspaceFitIntent = "fitted" | "regular" | "relaxed" | "oversized";
 
+export type GarmentProposalIdentity = Readonly<{
+  checksum: string;
+  dimensions: Readonly<{ width: number; height: number }>;
+  category: "tops";
+  fitIntent: WorkspaceFitIntent;
+  analyzerVersion: string;
+  coordinateSystemVersion: string;
+  proposalVersion: number;
+}>;
+
+type ProposedAnchors = Readonly<{
+  necklineCenter: NormalizedPoint;
+  shoulders: Readonly<{ viewerLeft: NormalizedPoint; viewerRight: NormalizedPoint }>;
+  armholes: Readonly<{ viewerLeft: NormalizedPoint; viewerRight: NormalizedPoint }>;
+  elbows: Readonly<{ viewerLeft: NormalizedPoint; viewerRight: NormalizedPoint }>;
+  cuffTopSeams: Readonly<{ viewerLeft: EditorSegmentAnchor["segment"]; viewerRight: EditorSegmentAnchor["segment"] }>;
+  cuffOpenings: Readonly<{ viewerLeft: EditorSegmentAnchor["segment"]; viewerRight: EditorSegmentAnchor["segment"] }>;
+  torsoSides: Readonly<{
+    viewerLeftUpper: NormalizedPoint; viewerLeftLower: NormalizedPoint;
+    viewerRightUpper: NormalizedPoint; viewerRightLower: NormalizedPoint;
+  }>;
+  hem: Readonly<{ viewerLeft: NormalizedPoint; center: NormalizedPoint; viewerRight: NormalizedPoint }>;
+}>;
+
+export type GarmentProposalResponse = Readonly<{
+  proposalIdentity: GarmentProposalIdentity;
+  reviewDocument: Readonly<{
+    status: "needs_review";
+    overlays: Readonly<{
+      externalContour: readonly NormalizedPoint[];
+      anchors: ProposedAnchors;
+    }>;
+  }>;
+}>;
+
 export type WorkspaceGeometry = Readonly<{
   contour: readonly NormalizedPoint[];
   pointAnchors: readonly EditorPointAnchor[];
@@ -117,6 +152,37 @@ export function applyWorkspaceCorrection(
       ? { ...anchor, segment: structuredClone(correction.segment) }
       : anchor),
   };
+}
+
+export function workspaceGeometryFromProposal(response: GarmentProposalResponse): WorkspaceGeometry {
+  const anchors = response.reviewDocument.overlays.anchors;
+  return {
+    contour: structuredClone(response.reviewDocument.overlays.externalContour),
+    pointAnchors: [
+      point("necklineCenter", "Neckline center", anchors.necklineCenter.x, anchors.necklineCenter.y),
+      point("shoulders.viewerLeft", "Viewer-left shoulder", anchors.shoulders.viewerLeft.x, anchors.shoulders.viewerLeft.y),
+      point("shoulders.viewerRight", "Viewer-right shoulder", anchors.shoulders.viewerRight.x, anchors.shoulders.viewerRight.y),
+      point("armholes.viewerLeft", "Viewer-left armhole", anchors.armholes.viewerLeft.x, anchors.armholes.viewerLeft.y),
+      point("armholes.viewerRight", "Viewer-right armhole", anchors.armholes.viewerRight.x, anchors.armholes.viewerRight.y),
+      point("elbows.viewerLeft", "Viewer-left elbow", anchors.elbows.viewerLeft.x, anchors.elbows.viewerLeft.y),
+      point("elbows.viewerRight", "Viewer-right elbow", anchors.elbows.viewerRight.x, anchors.elbows.viewerRight.y),
+      ...Object.entries(anchors.torsoSides).map(([path, value]) => point(`torsoSides.${path}`, `Torso ${path}`, value.x, value.y)),
+      ...Object.entries(anchors.hem).map(([path, value]) => point(`hem.${path}`, `Hem ${path}`, value.x, value.y)),
+    ],
+    segmentAnchors: [
+      { path: "cuffTopSeams.viewerLeft", label: "Viewer-left cuff top seam", segment: structuredClone(anchors.cuffTopSeams.viewerLeft) },
+      { path: "cuffTopSeams.viewerRight", label: "Viewer-right cuff top seam", segment: structuredClone(anchors.cuffTopSeams.viewerRight) },
+      { path: "cuffOpenings.viewerLeft", label: "Viewer-left cuff opening", segment: structuredClone(anchors.cuffOpenings.viewerLeft) },
+      { path: "cuffOpenings.viewerRight", label: "Viewer-right cuff opening", segment: structuredClone(anchors.cuffOpenings.viewerRight) },
+    ],
+  };
+}
+
+export function upsertCorrection(
+  corrections: readonly GarmentGeometryCorrection[],
+  correction: GarmentGeometryCorrection,
+) {
+  return [...corrections.filter((entry) => entry.path !== correction.path), structuredClone(correction)];
 }
 
 export function validatePngFile(file: Pick<File, "name" | "type">) {
