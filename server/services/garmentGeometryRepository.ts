@@ -21,7 +21,10 @@ export interface GarmentGeometryProfileRepository {
     sourcePlacementSignature: string;
     sourceAvatarChecksum?: string | null;
   }>): Promise<StoredGarmentGeometryProfile | null>;
-  createDraft(profile: GarmentGeometryProfile): Promise<StoredGarmentGeometryProfile>;
+  createDraft(
+    profile: GarmentGeometryProfile,
+    transactionClient?: Pick<PoolClient, "query">,
+  ): Promise<StoredGarmentGeometryProfile>;
   approve(profileId: string, expectedVersion: number, approvedBy: string): Promise<StoredGarmentGeometryProfile>;
 }
 
@@ -152,11 +155,11 @@ export function createGarmentGeometryProfileRepository(pool: Pool): GarmentGeome
       );
       return result.rows[0] ? { id: result.rows[0].id, profile: deserializeGarmentGeometryProfile(result.rows[0]) } : null;
     },
-    async createDraft(profile) {
+    async createDraft(profile, transactionClient) {
       if (profile.status === "approved") throw new Error("APPROVED_PROFILE_REQUIRES_APPROVAL_TRANSITION");
       if (profile.provenanceKind === "system") throw new Error("SYSTEM_PROFILE_REQUIRES_SEED_MIGRATION");
       requireHumanUuid(profile.createdBy, "CREATED_BY");
-      const result = await pool.query<GarmentGeometryRow>(
+      const result = await (transactionClient ?? pool).query<GarmentGeometryRow>(
         `INSERT INTO garment_geometry_profiles
          (item_id, source_image_path, source_image_sha256, source_width, source_height,
           source_avatar_geometry_profile_id, source_body_preset, source_coordinate_space_version,

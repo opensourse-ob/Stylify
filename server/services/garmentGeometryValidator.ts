@@ -36,7 +36,9 @@ export function validateGarmentGeometryProfile(
   if (profile.sourceAvatarChecksum && !/^[a-f0-9]{64}$/i.test(profile.sourceAvatarChecksum)) {
     add("error", "INVALID_SOURCE_AVATAR_CHECKSUM", "sourceAvatarChecksum", "Source avatar checksum must be SHA-256 hex");
   }
-  if (!profile.sourceImagePath.startsWith("/images/") && !profile.sourceImagePath.startsWith("client/")) {
+  if (!profile.sourceImagePath.startsWith("/images/") &&
+      !profile.sourceImagePath.startsWith("client/") &&
+      !/^\/api\/wear-assets\/[0-9a-f]{64}$/.test(profile.sourceImagePath)) {
     add("error", "INVALID_SOURCE_PATH", "sourceImagePath", "Source image path must be an approved repository image path");
   }
   if (!/^[a-f0-9]{64}$/i.test(profile.sourceImageSha256)) {
