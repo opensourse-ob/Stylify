@@ -98,13 +98,13 @@ function representative(pixels: readonly Pixel[], selector: (current: Pixel, bes
 }
 
 export async function analyzeGarmentAlpha(
-  imagePath: string,
+  imageSource: string | Buffer,
   alphaThreshold = 8
 ): Promise<GarmentAlphaAnalysis> {
-  const metadata = await sharp(imagePath).metadata();
+  const metadata = await sharp(imageSource).metadata();
   if (metadata.format !== "png") throw new Error("GARMENT_ASSET_NOT_PNG");
   if (!metadata.hasAlpha) throw new Error("GARMENT_ASSET_MISSING_ALPHA");
-  const { data, info } = await sharp(imagePath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(imageSource).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width, height, channels } = info;
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < mask.length; i += 1) mask[i] = data[i * channels + 3] >= alphaThreshold ? 1 : 0;

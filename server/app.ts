@@ -13,6 +13,7 @@ type AppRoutes = {
   publicDirectory?: string;
   getWearAsset?: RequestHandler;
   ownerGarmentDraftRoutes?: Router;
+  ownerGarmentDraftProposalRoutes?: Router;
 };
 
 export function createApp({
@@ -24,6 +25,7 @@ export function createApp({
   publicDirectory = path.resolve(process.cwd(), "public"),
   getWearAsset = createGetWearAsset(),
   ownerGarmentDraftRoutes,
+  ownerGarmentDraftProposalRoutes,
 }: AppRoutes) {
   const app = express();
 
@@ -43,6 +45,7 @@ export function createApp({
   app.get("/health", (_req, res) => res.status(200).json({ ok: true }));
   app.get("/api/wear-assets/:checksum", getWearAsset);
   if (ownerGarmentDraftRoutes) app.use("/api/owner/garment-drafts", ownerGarmentDraftRoutes);
+  if (ownerGarmentDraftProposalRoutes) app.use("/api/owner/garment-draft-proposals", ownerGarmentDraftProposalRoutes);
 
   // Legacy integer-ID user/profile routes are intentionally disabled pending
   // legacy-data migration. No user-measurements HTTP route is mounted.

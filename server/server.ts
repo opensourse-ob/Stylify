@@ -15,7 +15,7 @@ import { createSavedOutfitController } from "./controllers/savedOutfitController
 import { requireSupabaseAuth } from "./middleware/requireSupabaseAuth";
 import { createSavedOutfitRoutes } from "./routes/savedOutfitRoutes";
 import { requireOwnerAccess } from "./middleware/requireOwnerAccess";
-import { createOwnerGarmentDraftRoutes } from "./routes/ownerGarmentDraftRoutes";
+import { createOwnerGarmentDraftProposalRoutes, createOwnerGarmentDraftRoutes } from "./routes/ownerGarmentDraftRoutes";
 import { createWearPngStorage } from "./services/wearPngStorage";
 import { createGarmentGeometryProfileRepository } from "./services/garmentGeometryRepository";
 import { createCatalogGarmentWithDraft } from "./services/createCatalogGarmentWorkflow";
@@ -35,6 +35,10 @@ const ownerGarmentDraftRoutes = createOwnerGarmentDraftRoutes({
     storage: wearPngStorage,
   }),
 });
+const ownerGarmentDraftProposalRoutes = createOwnerGarmentDraftProposalRoutes({
+  authenticate: requireSupabaseAuth,
+  authorizeOwner: requireOwnerAccess,
+});
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = createApp({
@@ -44,6 +48,7 @@ const app = createApp({
   avatarPhotoRoutes,
   savedOutfitRoutes,
   ownerGarmentDraftRoutes,
+  ownerGarmentDraftProposalRoutes,
 });
 
 app.listen(PORT, () => {
