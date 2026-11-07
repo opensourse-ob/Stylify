@@ -9,6 +9,7 @@ import OnboardingPage from '../pages/OnboardingPage'
 import ForgotPasswordPage from '../pages/ForgotPasswordPage'
 import UpdatePasswordPage from '../pages/UpdatePasswordPage'
 import { useAuth } from '../context/AuthContext'
+import GarmentGeometryWorkspace from '../features/garmentGeometry/GarmentGeometryWorkspace'
 
 function RecoveryRouteBoundary() {
   const { pathname } = useLocation()
@@ -26,6 +27,7 @@ export default function App() {
     <BrowserRouter>
       <RecoveryRouteBoundary />
       <Routes>
+        {import.meta.env.DEV ? <Route path="/dev/garment-geometry" element={<GarmentGeometryWorkspace />} /> : null}
         <Route
           path="/login"
           element={
