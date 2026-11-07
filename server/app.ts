@@ -1,7 +1,8 @@
 import path from "node:path";
-import type { NextFunction, Request, Response, Router } from "express";
+import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import express from "express";
 import cors from "cors";
+import { createGetWearAsset } from "./controllers/wearAssetController.js";
 
 type AppRoutes = {
   outfitRoutes: Router;
@@ -10,6 +11,7 @@ type AppRoutes = {
   avatarPhotoRoutes: Router;
   savedOutfitRoutes?: Router;
   publicDirectory?: string;
+  getWearAsset?: RequestHandler;
 };
 
 export function createApp({
@@ -19,6 +21,7 @@ export function createApp({
   avatarPhotoRoutes,
   savedOutfitRoutes,
   publicDirectory = path.resolve(process.cwd(), "public"),
+  getWearAsset = createGetWearAsset(),
 }: AppRoutes) {
   const app = express();
 
@@ -36,6 +39,7 @@ export function createApp({
   app.use(express.static(publicDirectory));
 
   app.get("/health", (_req, res) => res.status(200).json({ ok: true }));
+  app.get("/api/wear-assets/:checksum", getWearAsset);
 
   // Legacy integer-ID user/profile routes are intentionally disabled pending
   // legacy-data migration. No user-measurements HTTP route is mounted.

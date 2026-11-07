@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
@@ -11,6 +12,7 @@ export const DEFAULT_WEAR_PNG_ROOT = path.resolve(process.cwd(), "var", "wear-pn
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const TEMP_KEY_PATTERN = /^tmp\/[0-9a-f-]{36}\.png\.part$/;
 const FINAL_KEY_PATTERN = /^sha256\/[0-9a-f]{64}\/wear\.png$/;
+const CHECKSUM_PATTERN = /^[0-9a-f]{64}$/;
 
 export type WearPngMetadata = Readonly<{
   checksum: string;
@@ -36,6 +38,7 @@ type StoredWearPngBase = Readonly<{
 export type CreatedStoredWearPng = StoredWearPngBase & Readonly<{ disposition: "created" }>;
 export type ExistingStoredWearPng = StoredWearPngBase & Readonly<{ disposition: "existing" }>;
 export type StoredWearPng = CreatedStoredWearPng | ExistingStoredWearPng;
+export type ReadWearPng = Readonly<{ bytes: Buffer; byteSize: number }>;
 
 function storageError(code: string): Error {
   return new Error(code);
@@ -72,6 +75,17 @@ async function initializeRoot(configuredRoot: string) {
   await requireRealDirectory(temporaryDirectory);
   await requireRealDirectory(contentDirectory);
   return { root, temporaryDirectory, contentDirectory };
+}
+
+async function findExistingRoot(configuredRoot: string) {
+  try {
+    const root = await requireRealDirectory(configuredRoot);
+    await requireRealDirectory(path.join(root, "sha256"));
+    return root;
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+    throw error;
+  }
 }
 
 export async function validateWearPngBytes(bytes: Buffer): Promise<WearPngMetadata> {
@@ -204,5 +218,31 @@ export function createWearPngStorage(configuredRoot = DEFAULT_WEAR_PNG_ROOT) {
     }
   }
 
-  return { stage, finalize, removeTemporary, rollbackFinalized };
+  async function readFinalized(checksum: string): Promise<ReadWearPng | null> {
+    if (!CHECKSUM_PATTERN.test(checksum)) throw storageError("INVALID_WEAR_PNG_CHECKSUM");
+    const root = await findExistingRoot(configuredRoot);
+    if (!root) return null;
+    const storageKey = `sha256/${checksum}/wear.png`;
+    const finalPath = resolveKey(root, storageKey, FINAL_KEY_PATTERN);
+    try {
+      await requireRealDirectory(path.dirname(finalPath));
+      const handle = await fs.open(finalPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+      try {
+        const stats = await handle.stat();
+        if (!stats.isFile()) throw storageError("UNSAFE_STORAGE_FILE");
+        const bytes = await handle.readFile();
+        if (createHash("sha256").update(bytes).digest("hex") !== checksum) {
+          throw storageError("WEAR_PNG_FINALIZED_CHECKSUM_MISMATCH");
+        }
+        return { bytes, byteSize: stats.size };
+      } finally {
+        await handle.close();
+      }
+    } catch (error) {
+      if (["ENOENT", "ELOOP", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+      throw error;
+    }
+  }
+
+  return { stage, finalize, removeTemporary, rollbackFinalized, readFinalized };
 }
