@@ -9,6 +9,11 @@ import type {
   NormalizedContour,
   NormalizedSegment,
 } from "../types/garmentGeometry";
+import type { WearPngMetadata } from "./wearPngStorage";
+
+export const GARMENT_ANALYZER_VERSION = "garment-alpha-v1";
+export const GARMENT_COORDINATE_VERSION = "garment-normalized-v1" as const;
+export const GARMENT_PROPOSAL_VERSION = 1;
 
 function contourBounds(contour: NormalizedContour) {
   return contour.reduce((result, point) => ({
@@ -80,6 +85,48 @@ export function proposeTopAnchors(alpha: GarmentAlphaAnalysis) {
       viewerRight: normalizedPoint(right - garmentWidth * 0.31, hemY),
     },
   };
+}
+
+export async function buildTopGarmentProposal(
+  wearPng: Buffer,
+  metadata: WearPngMetadata,
+  fitIntent: GarmentGeometryProfile["fitIntent"],
+  createdBy: string,
+): Promise<GarmentGeometryProfile> {
+  const alpha = await analyzeGarmentAlpha(wearPng);
+  const anchors = proposeTopAnchors(alpha);
+  const placement: GarmentGeometryProfile["sourcePlacement"] = {
+    rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
+    translateXPct: 0, translateYPct: 0, scaleX: 1, scaleY: 1,
+    transformOrigin: "center top", zIndex: 0,
+  };
+  const draft: GarmentGeometryProfile = {
+    itemId: `proposal_${metadata.checksum}`,
+    sourceImagePath: `/api/wear-assets/${metadata.checksum}`,
+    sourceImageSha256: metadata.checksum,
+    sourceDimensions: { width: metadata.width, height: metadata.height },
+    sourceAvatarGeometryProfileId: "canonical-avatar-34-rectangle-v1",
+    sourceBodyPreset: "rectangle",
+    sourceCoordinateSpaceVersion: "avatar-normalized-v1",
+    sourcePlacement: placement,
+    sourcePlacementSignature: JSON.stringify(placement),
+    sourceAvatarChecksum: "461f7a0d982401f1e7290d0b13680aaaa01b4f84e908bc8267a1d121c3b8ac65",
+    category: "top", fitIntent, textureSensitivity: "standard",
+    coordinateSystemVersion: GARMENT_COORDINATE_VERSION,
+    alpha, anchors, anchorProvenance: { status: "automatic_proposal" },
+    regions: {
+      collar: anchors.necklineInnerContour,
+      viewerLeftSleeve: undefined, viewerRightSleeve: undefined, torso: undefined,
+      hem: [anchors.hem.viewerLeft, anchors.hem.center, anchors.hem.viewerRight],
+      openFront: undefined,
+    },
+    ease: easeForFitIntent(fitIntent), rigidity: DEFAULT_TOP_RIGIDITY,
+    deformationLimits: DEFAULT_TOP_DEFORMATION_LIMITS,
+    validation: { valid: false, errors: [], warnings: [] }, status: "needs_review",
+    profileVersion: GARMENT_PROPOSAL_VERSION, provenanceKind: "human", createdBy,
+    approvedBy: null, approvedAt: null, supersedesProfileId: null,
+  };
+  return { ...draft, validation: validateGarmentGeometryProfile(draft) };
 }
 
 export async function proposeGarmentGeometry(

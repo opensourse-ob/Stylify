@@ -20,6 +20,14 @@ function applyAnchorCorrection(anchors: GarmentSemanticAnchors, correction: Garm
   if (["__proto__", "prototype", "constructor"].includes(leaf) || !(leaf in target)) {
     throw new Error(`UNKNOWN_ANCHOR_PATH:${correction.path}`);
   }
+  const existing = target[leaf];
+  const kinds = [correction.point, correction.segment, correction.contour].filter((entry) => entry !== undefined);
+  if (kinds.length !== 1 ||
+      (Array.isArray(existing) && correction.contour === undefined) ||
+      (!Array.isArray(existing) && "inner" in (existing as object) && correction.segment === undefined) ||
+      (!Array.isArray(existing) && !("inner" in (existing as object)) && correction.point === undefined)) {
+    throw new Error(`INVALID_ANCHOR_CORRECTION:${correction.path}`);
+  }
   target[leaf] = value;
   return next as unknown as GarmentSemanticAnchors;
 }
@@ -33,6 +41,10 @@ export function applyGarmentGeometryCorrections(
   corrections: readonly GarmentAnchorCorrection[]
 ): GarmentGeometryProfile {
   if (profile.status === "approved") throw new Error("APPROVED_PROFILE_IMMUTABLE");
+  const paths = corrections.map(({ path }) => path);
+  if (paths.some((path) => typeof path !== "string" || !path) || new Set(paths).size !== paths.length) {
+    throw new Error("DUPLICATE_OR_INVALID_ANCHOR_CORRECTION");
+  }
   const anchors = corrections.reduce(applyAnchorCorrection, profile.anchors);
   const corrected = { ...profile, anchors, status: "needs_review" as const };
   return { ...corrected, validation: validateGarmentGeometryProfile(corrected) };

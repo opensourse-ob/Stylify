@@ -1,12 +1,13 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import multer from "multer";
-import { analyzeGarmentAlpha } from "../services/garmentAlphaAnalyzer.js";
-import { DEFAULT_TOP_DEFORMATION_LIMITS, DEFAULT_TOP_RIGIDITY, easeForFitIntent } from "../services/garmentGeometryDefaults.js";
-import { proposeTopAnchors } from "../services/garmentGeometryProposal.js";
+import {
+  buildTopGarmentProposal, GARMENT_ANALYZER_VERSION, GARMENT_COORDINATE_VERSION,
+  GARMENT_PROPOSAL_VERSION,
+} from "../services/garmentGeometryProposal.js";
+import { applyGarmentGeometryCorrections } from "../services/garmentGeometryReview.js";
 import { createGarmentGeometryReviewDocument } from "../services/garmentGeometryReviewDocument.js";
-import { validateGarmentGeometryProfile } from "../services/garmentGeometryValidator.js";
 import { MAX_WEAR_PNG_BYTES, validateWearPngBytes } from "../services/wearPngStorage.js";
-import type { GarmentFitIntent, GarmentGeometryProfile } from "../types/garmentGeometry.js";
+import type { GarmentAnchorCorrection, GarmentFitIntent } from "../types/garmentGeometry.js";
 import type {
   CreateCatalogGarmentInput,
   CreateCatalogGarmentResult,
@@ -26,9 +27,6 @@ type ProposalOptions = Readonly<{
 }>;
 
 const FIT_INTENTS: readonly GarmentFitIntent[] = ["fitted", "regular", "relaxed", "oversized"];
-const ANALYZER_VERSION = "garment-alpha-v1";
-const COORDINATE_VERSION = "garment-normalized-v1" as const;
-const PROPOSAL_VERSION = 1;
 
 const PROTECTED_FIELDS = new Set([
   "ownerUserId", "ownerId", "itemId", "id", "checksum", "dimensions", "image", "imageUrl",
@@ -42,7 +40,7 @@ function containsProtectedField(value: unknown): boolean {
   return Object.entries(value).some(([key, nested]) => PROTECTED_FIELDS.has(key) || containsProtectedField(nested));
 }
 
-function parsePayload(value: unknown): Record<string, unknown> {
+function parsePayload(value: unknown, rejectProtected = true): Record<string, unknown> {
   if (typeof value !== "string") throw new Error("INVALID_PAYLOAD");
   let parsed: unknown;
   try {
@@ -51,7 +49,7 @@ function parsePayload(value: unknown): Record<string, unknown> {
     throw new Error("INVALID_PAYLOAD");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("INVALID_PAYLOAD");
-  if (containsProtectedField(parsed)) throw new Error("PROTECTED_FIELD_OVERRIDE");
+  if (rejectProtected && containsProtectedField(parsed)) throw new Error("PROTECTED_FIELD_OVERRIDE");
   return parsed as Record<string, unknown>;
 }
 
@@ -73,7 +71,7 @@ function defaultMultipartParser(): RequestHandler {
 
 function isInputError(error: unknown) {
   const message = error instanceof Error ? error.message : "";
-  return /^(INVALID_|PROTECTED_FIELD_OVERRIDE|WEAR_PNG_|GARMENT_)/.test(message);
+  return /^(INVALID_|PROTECTED_FIELD_OVERRIDE|WEAR_PNG_|GARMENT_|UNKNOWN_|EMPTY_|DUPLICATE_)/.test(message);
 }
 
 export function createOwnerGarmentDraftRoutes(options: Options) {
@@ -84,17 +82,53 @@ export function createOwnerGarmentDraftRoutes(options: Options) {
     if (!req.file) return res.status(400).json({ error: "Exactly one wearPng file is required" });
 
     try {
-      const payload = parsePayload(req.body?.payload);
+      const payload = parsePayload(req.body?.payload, false);
+      if (Object.keys(payload).some((key) => !["catalog", "proposalIdentity", "corrections"].includes(key))) {
+        throw new Error("PROTECTED_FIELD_OVERRIDE");
+      }
+      const catalog = payload.catalog as Record<string, unknown> | undefined;
+      const identity = payload.proposalIdentity as Record<string, unknown> | undefined;
+      const corrections = payload.corrections as readonly GarmentAnchorCorrection[] | undefined;
+      if (!catalog || !identity || !Array.isArray(corrections) ||
+          Object.keys(catalog).some((key) => !["name", "category", "styleTags", "zIndex", "universalFit"].includes(key)) ||
+          Object.keys(identity).some((key) => !["checksum", "dimensions", "category", "fitIntent", "analyzerVersion", "coordinateSystemVersion", "proposalVersion"].includes(key))) {
+        throw new Error("INVALID_PAYLOAD");
+      }
+      if (corrections.some((correction) => !correction || typeof correction !== "object" ||
+          Object.keys(correction).some((key) => !["path", "point", "segment", "contour"].includes(key)) ||
+          containsProtectedField(correction))) throw new Error("PROTECTED_FIELD_OVERRIDE");
+      if (catalog.category !== "tops" || identity.category !== "tops") throw new Error("GARMENT_CATEGORY_NOT_IMPLEMENTED");
+      if (typeof identity.fitIntent !== "string" || !FIT_INTENTS.includes(identity.fitIntent as GarmentFitIntent)) {
+        throw new Error("INVALID_FIT_INTENT");
+      }
+      const metadata = await validateWearPngBytes(req.file.buffer);
+      const dimensions = identity.dimensions as Record<string, unknown> | undefined;
+      if (!dimensions || Object.keys(dimensions).some((key) => !["width", "height"].includes(key)) ||
+          identity.checksum !== metadata.checksum || dimensions.width !== metadata.width ||
+          dimensions?.height !== metadata.height || identity.analyzerVersion !== GARMENT_ANALYZER_VERSION ||
+          identity.coordinateSystemVersion !== GARMENT_COORDINATE_VERSION ||
+          identity.proposalVersion !== GARMENT_PROPOSAL_VERSION) {
+        throw new Error("INVALID_PROPOSAL_IDENTITY");
+      }
+      const proposal = await buildTopGarmentProposal(
+        req.file.buffer, metadata, identity.fitIntent as GarmentFitIntent, req.authUserId,
+      );
+      const reviewed = applyGarmentGeometryCorrections(proposal, corrections);
+      if (!reviewed.validation.valid) throw new Error("INVALID_GARMENT_GEOMETRY");
       const result = await options.createDraft({
         ownerUserId: req.authUserId,
         wearPng: req.file.buffer,
-        itemName: payload.itemName,
-        category: payload.category,
-        styleTags: payload.styleTags,
-        zIndex: payload.zIndex,
-        universalFit: payload.universalFit,
-        fitIntent: payload.fitIntent,
-        geometry: payload.geometry,
+        itemName: catalog.name,
+        category: catalog.category,
+        styleTags: catalog.styleTags,
+        zIndex: catalog.zIndex,
+        universalFit: catalog.universalFit,
+        fitIntent: identity.fitIntent,
+        geometry: {
+          alpha: reviewed.alpha, anchors: reviewed.anchors, regions: reviewed.regions,
+          rigidity: reviewed.rigidity, deformationLimits: reviewed.deformationLimits,
+          textureSensitivity: reviewed.textureSensitivity,
+        },
       } as CreateCatalogGarmentInput);
       if (result.reconciliation === "reconciliation_required") {
         return res.status(503).json({ ...result, status: "reconciliation_required", do_not_retry: true });
@@ -125,59 +159,16 @@ export function createOwnerGarmentDraftProposalRoutes(options: ProposalOptions) 
       }
       const fitIntent = payload.fitIntent as GarmentFitIntent;
       const metadata = await validateWearPngBytes(req.file.buffer);
-      const alpha = await analyzeGarmentAlpha(req.file.buffer);
-      const anchors = proposeTopAnchors(alpha);
-      const placement: GarmentGeometryProfile["sourcePlacement"] = {
-        rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
-        translateXPct: 0, translateYPct: 0, scaleX: 1, scaleY: 1,
-        transformOrigin: "center top", zIndex: 0,
-      };
-      const base: GarmentGeometryProfile = {
-        itemId: `proposal_${metadata.checksum}`,
-        sourceImagePath: `/api/wear-assets/${metadata.checksum}`,
-        sourceImageSha256: metadata.checksum,
-        sourceDimensions: { width: metadata.width, height: metadata.height },
-        sourceAvatarGeometryProfileId: "canonical-avatar-34-rectangle-v1",
-        sourceBodyPreset: "rectangle",
-        sourceCoordinateSpaceVersion: "avatar-normalized-v1",
-        sourcePlacement: placement,
-        sourcePlacementSignature: JSON.stringify(placement),
-        sourceAvatarChecksum: "461f7a0d982401f1e7290d0b13680aaaa01b4f84e908bc8267a1d121c3b8ac65",
-        category: "top",
-        fitIntent,
-        textureSensitivity: "standard",
-        coordinateSystemVersion: COORDINATE_VERSION,
-        alpha,
-        anchors,
-        anchorProvenance: { status: "automatic_proposal" },
-        regions: {
-          collar: anchors.necklineInnerContour,
-          viewerLeftSleeve: undefined, viewerRightSleeve: undefined, torso: undefined,
-          hem: [anchors.hem.viewerLeft, anchors.hem.center, anchors.hem.viewerRight],
-          openFront: undefined,
-        },
-        ease: easeForFitIntent(fitIntent),
-        rigidity: DEFAULT_TOP_RIGIDITY,
-        deformationLimits: DEFAULT_TOP_DEFORMATION_LIMITS,
-        validation: { valid: false, errors: [], warnings: [] },
-        status: "needs_review",
-        profileVersion: PROPOSAL_VERSION,
-        provenanceKind: "human",
-        createdBy: req.authUserId,
-        approvedBy: null,
-        approvedAt: null,
-        supersedesProfileId: null,
-      };
-      const proposal = { ...base, validation: validateGarmentGeometryProfile(base) };
+      const proposal = await buildTopGarmentProposal(req.file.buffer, metadata, fitIntent, req.authUserId);
       return res.status(200).json({
         proposalIdentity: {
           checksum: metadata.checksum,
           dimensions: { width: metadata.width, height: metadata.height },
           category: "tops",
           fitIntent,
-          analyzerVersion: ANALYZER_VERSION,
-          coordinateSystemVersion: COORDINATE_VERSION,
-          proposalVersion: PROPOSAL_VERSION,
+          analyzerVersion: GARMENT_ANALYZER_VERSION,
+          coordinateSystemVersion: GARMENT_COORDINATE_VERSION,
+          proposalVersion: GARMENT_PROPOSAL_VERSION,
         },
         reviewDocument: createGarmentGeometryReviewDocument(proposal),
       });
