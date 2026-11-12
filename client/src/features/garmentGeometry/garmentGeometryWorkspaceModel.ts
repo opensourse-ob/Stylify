@@ -7,6 +7,7 @@ import type {
 
 export type WorkspaceCategory = "tops" | "bottoms" | "outerwear" | "shoes";
 export type WorkspaceFitIntent = "fitted" | "regular" | "relaxed" | "oversized";
+export type GarmentStyleTag = "casual" | "sport" | "classic";
 
 export type GarmentProposalIdentity = Readonly<{
   checksum: string;
@@ -42,6 +43,37 @@ export type GarmentProposalResponse = Readonly<{
     }>;
   }>;
 }>;
+
+export type SaveReviewedGarmentPayload = Readonly<{
+  catalog: Readonly<{
+    name: string;
+    category: "tops";
+    styleTags: readonly GarmentStyleTag[];
+    zIndex: number;
+    universalFit: boolean;
+    fitIntent: WorkspaceFitIntent;
+  }>;
+  proposalIdentity: GarmentProposalIdentity;
+  corrections: readonly GarmentGeometryCorrection[];
+}>;
+
+export type SaveReviewedGarmentResult = Readonly<{
+  item: Readonly<{ id: string; imageUrl: string }>;
+  draft: Readonly<{ id: string; version: number; status: string }>;
+  reconciliation: "not_required" | "reconciliation_required";
+  do_not_retry?: boolean;
+}>;
+
+export function validGarmentItemName(value: string) {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 120;
+}
+
+export function parseGarmentZIndex(value: string) {
+  if (!/^-?\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= -100 && parsed <= 100 ? parsed : null;
+}
 
 export type WorkspaceGeometry = Readonly<{
   contour: readonly NormalizedPoint[];

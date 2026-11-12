@@ -8,6 +8,8 @@ import type {
 } from "../features/outfit/savedOutfits";
 import type {
   GarmentProposalResponse,
+  SaveReviewedGarmentPayload,
+  SaveReviewedGarmentResult,
   WorkspaceFitIntent,
 } from "../features/garmentGeometry/garmentGeometryWorkspaceModel";
 
@@ -78,6 +80,49 @@ export async function analyzeTopGarment(file: File, fitIntent: WorkspaceFitInten
   }
   if (!response.ok) throw new GarmentProposalRequestError(response.status);
   return response.json() as Promise<GarmentProposalResponse>;
+}
+
+export class GarmentDraftSaveError extends Error {
+  constructor(
+    readonly kind: "validation" | "unauthorized" | "forbidden" | "reconciliation" | "server",
+    readonly status: number,
+  ) {
+    super(`Garment draft save failed: ${status}`);
+  }
+}
+
+export async function saveReviewedGarment(file: File, payload: SaveReviewedGarmentPayload) {
+  const formData = new FormData();
+  formData.append("wearPng", file);
+  formData.append("payload", JSON.stringify(payload));
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`${API_BASE}/api/owner/garment-drafts`, {
+      method: "POST",
+      body: formData,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("sign in")) throw new GarmentDraftSaveError("unauthorized", 401);
+    if (message.includes("permission")) throw new GarmentDraftSaveError("forbidden", 403);
+    throw new GarmentDraftSaveError("server", 0);
+  }
+  const body = await response.json().catch(() => null) as SaveReviewedGarmentResult | null;
+  if (response.status === 503 && body?.do_not_retry === true) {
+    throw new GarmentDraftSaveError("reconciliation", response.status);
+  }
+  if (!response.ok) {
+    const kind = response.status === 400 ? "validation"
+      : response.status === 401 ? "unauthorized"
+      : response.status === 403 ? "forbidden"
+      : "server";
+    throw new GarmentDraftSaveError(kind, response.status);
+  }
+  if (!body?.item?.id || !body.item.imageUrl || !body.draft?.id ||
+      !Number.isInteger(body.draft.version) || !body.draft.status) {
+    throw new GarmentDraftSaveError("server", response.status);
+  }
+  return body;
 }
 
 export async function saveOutfit(payload: SaveOutfitPayload) {
