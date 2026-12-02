@@ -1,5 +1,6 @@
 // Импортируем типы для строгой типизации пропсов
 import type { Item, Slot, SelectedBySlot } from "../types";
+import type { CSSProperties } from "react";
 import { LAYOUT_PRESETS } from "../../../config/layoutPresets";
 import type { BodyPreset } from "../../../config/bodyPresets";
 import { bodyLandmarkProfiles } from "../../../config/bodyLandmarkProfiles";
@@ -12,6 +13,16 @@ import {
 import { resolveTopWarpConfig } from "../appleTopWarpConfigs";
 import { calculateAdaptiveAffinePlacement } from "../adaptiveAffinePlacement";
 import TopWarpLayer from "./TopWarpLayer";
+import { resolveAppleFootOcclusion } from "../appleFootOcclusion";
+
+const avatarImageStyle: CSSProperties = {
+  width: "100%",
+  height: "100%",
+  objectFit: "contain",
+  borderRadius: "18px",
+  border: "1px solid rgba(80, 60, 40, 0.14)",
+  boxShadow: "0 16px 38px rgba(80, 60, 40, 0.18)",
+};
 
 interface Props {
   avatarUrl: string;
@@ -46,6 +57,7 @@ export default function OutfitPreview({
   height = 640, // дефолтная высота холста
   bodyPreset,
 }: Props) {
+  const footOcclusion = resolveAppleFootOcclusion(bodyPreset, selectedBySlot.shoes);
   return (
     <div style={{ width: "100%", display: "flex", justifyContent: "center" }}>
       {/* Сам «холст» (канвас) примерочной */}
@@ -77,13 +89,22 @@ export default function OutfitPreview({
     <img
       src={avatarUrl}
       alt="avatar"
+      style={avatarImageStyle}
+    />
+  ) : null}
+  {avatarUrl && footOcclusion ? (
+    <img
+      src={footOcclusion}
+      alt=""
+      aria-hidden="true"
       style={{
-        width: "100%",
-        height: "100%",
-        objectFit: "contain",
-        borderRadius: "18px",
-        border: "1px solid rgba(80, 60, 40, 0.14)",
-        boxShadow: "0 16px 38px rgba(80, 60, 40, 0.18)",
+        ...avatarImageStyle,
+        position: "absolute",
+        inset: 0,
+        // Retain the avatar's 1px border box so object-fit uses the identical content box.
+        borderColor: "transparent",
+        boxShadow: "none",
+        pointerEvents: "none",
       }}
     />
   ) : null}
@@ -117,7 +138,7 @@ const rect =
             transformOrigin: "center center",
             zIndex: i + 1,
           };
-          let { placement, imagePath } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
+          let { placement, imagePath, source } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
           const topWarpConfig = resolveTopWarpConfig(item.id, bodyPreset);
           const rectangleSource = bodyPreset === "apple"
             ? resolveOverlayPlacement(item, "rectangle", fallbackPlacement)
@@ -146,6 +167,7 @@ const rect =
             );
           }
           if (bodyPreset === "apple" && item.category === "shoes"
+            && source !== "manifest"
             && rectangleSource?.source === "manifest") {
             placement = rectangleSource.placement;
             imagePath = rectangleSource.imagePath;

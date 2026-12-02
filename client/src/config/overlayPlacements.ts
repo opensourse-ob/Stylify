@@ -26,10 +26,23 @@ export type OverlayPlacementConfig = {
   bodyPresets?: Partial<Record<BodyPreset, BodyOverlayPlacement>>;
 };
 
+// These Wear images already occupy the exact avatar canvas; keep their native placement.
+const fullCanvasShoeOverlay = (overlayImagePath: string): BodyOverlayPlacement => ({
+  overlayImagePath,
+  rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
+  translateXPct: 0,
+  translateYPct: 0,
+  scaleX: 1,
+  scaleY: 1,
+  transformOrigin: "center top",
+  zIndex: 1,
+});
+
 export const ITEM_OVERLAY_PLACEMENTS: Record<string, OverlayPlacementConfig> = {
   black_wavy_sole_sneakers: {
     catalogImagePath: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png",
     bodyPresets: {
+      apple: fullCanvasShoeOverlay("/images/shoes/black_sneakers_apple_wear.png"),
       rectangle: {
         overlayImagePath: "/images/shoes/black_wavy_sole_sneakers_worn.png",
         rect: {
@@ -50,6 +63,7 @@ export const ITEM_OVERLAY_PLACEMENTS: Record<string, OverlayPlacementConfig> = {
   camel_short_shearling_boots: {
     catalogImagePath: "/images/catalog/shoes/camel_short_shearling_boots.png",
     bodyPresets: {
+      apple: fullCanvasShoeOverlay("/images/shoes/camel_boots_apple_wear.png"),
       rectangle: {
         overlayImagePath: "/images/shoes/camel_short_shearling_boots_overlay.png",
         rect: {
