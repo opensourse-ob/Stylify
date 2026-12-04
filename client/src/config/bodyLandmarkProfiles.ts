@@ -23,7 +23,7 @@ export type BodyLandmarkProfile = Readonly<{
 
 const point = (x: number, y: number): CanvasPoint => ({ x, y });
 
-// Pixel landmarks measured on the two approved 1024×1536 canonical references.
+// Pixel landmarks measured on the approved 1024×1536 canonical references.
 // Viewer directions are used consistently: viewer-left is the left side of the image.
 export const bodyLandmarkProfiles = {
   rectangle: {
@@ -76,4 +76,14 @@ export const bodyLandmarkProfiles = {
     footCenter: { viewerLeft: point(449, 1475), viewerRight: point(586, 1475) },
     floorBaseline: 1507,
   },
-} as const satisfies Record<"rectangle" | "apple", BodyLandmarkProfile>;
+  // avatar-40.png is the approved canonical Pear reference for the MVP.
+  pear: {
+    canvas: { width: 1024, height: 1536 },
+    neckCenter: point(511, 282),
+    shoulder: { viewerLeft: point(390, 298), viewerRight: point(638, 298) },
+    waist: { viewerLeft: point(413, 520), viewerRight: point(603, 520) },
+    hips: { viewerLeft: point(354, 718), viewerRight: point(650, 718) },
+  },
+} as const satisfies Record<"rectangle" | "apple", BodyLandmarkProfile> & {
+  pear: Pick<BodyLandmarkProfile, "canvas" | "neckCenter" | "shoulder" | "waist" | "hips">;
+};

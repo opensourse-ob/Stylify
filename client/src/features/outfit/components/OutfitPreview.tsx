@@ -13,6 +13,7 @@ import {
 import { resolveTopWarpConfig } from "../appleTopWarpConfigs";
 import { calculateAdaptiveAffinePlacement } from "../adaptiveAffinePlacement";
 import TopWarpLayer from "./TopWarpLayer";
+import PearTeeContour from "./PearTeeContour";
 import { resolveAppleFootOcclusion } from "../appleFootOcclusion";
 
 const avatarImageStyle: CSSProperties = {
@@ -23,6 +24,15 @@ const avatarImageStyle: CSSProperties = {
   border: "1px solid rgba(80, 60, 40, 0.14)",
   boxShadow: "0 16px 38px rgba(80, 60, 40, 0.18)",
 };
+
+const PEAR_IVORY_FITTED_TEE_PREVIOUS_SCALE = 0.90;
+const PEAR_IVORY_FITTED_TEE_SCALE = 0.80;
+const PEAR_IVORY_FITTED_TEE_WIDTH_ADJUSTMENT = 0.98;
+// Keep the vertical compensation calibrated at 0.81 for this position adjustment.
+const PEAR_IVORY_FITTED_TEE_COMPENSATION_SCALE = 0.81;
+const PEAR_IVORY_FITTED_TEE_TRANSLATE_Y_PCT = 100 * 27.72 / 1536;
+// Neckline/shoulder reference within the full-canvas Wear PNG, below its top-center origin.
+const IVORY_FITTED_TEE_ANCHOR_Y_PCT = 100 * 350 / 1536;
 
 interface Props {
   avatarUrl: string;
@@ -140,7 +150,9 @@ const rect =
           };
           let { placement, imagePath, source } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
           const topWarpConfig = resolveTopWarpConfig(item.id, bodyPreset);
-          const rectangleSource = bodyPreset === "apple"
+          const usePearAffine = bodyPreset === "pear"
+            && slot === "top" && item.category === "top" && item.id === "ivory_fitted_tee";
+          const rectangleSource = bodyPreset === "apple" || usePearAffine
             ? resolveOverlayPlacement(item, "rectangle", fallbackPlacement)
             : null;
           if (topWarpConfig && rectangleSource?.source === "manifest") {
@@ -172,7 +184,8 @@ const rect =
             placement = rectangleSource.placement;
             imagePath = rectangleSource.imagePath;
           }
-          if (bodyPreset === "apple" && item.category !== "shoes"
+          let applyPearContour = false;
+          if ((bodyPreset === "apple" || usePearAffine) && item.category !== "shoes"
             && rectangleSource?.source === "manifest") {
             const affine = calculateAdaptiveAffinePlacement({
               calibratedPlacement: rectangleSource.placement,
@@ -183,14 +196,31 @@ const rect =
                   : item.category,
               fitIntent: item.fitIntent ?? "regular",
               sourceBodyPreset: "rectangle",
-              destinationBodyPreset: "apple",
+              destinationBodyPreset: usePearAffine ? "pear" : "apple",
               sourceLandmarks: bodyLandmarkProfiles.rectangle,
-              destinationLandmarks: bodyLandmarkProfiles.apple,
+              destinationLandmarks: usePearAffine
+                ? bodyLandmarkProfiles.pear
+                : bodyLandmarkProfiles.apple,
             });
-            placement = affine.status === "accepted"
-              ? affine.placement
-              : rectangleSource.placement;
-            imagePath = rectangleSource.imagePath;
+            if (affine.status === "accepted") {
+              applyPearContour = usePearAffine;
+              placement = usePearAffine
+                ? {
+                    ...affine.placement,
+                    scaleX: affine.placement.scaleX * PEAR_IVORY_FITTED_TEE_SCALE
+                      * PEAR_IVORY_FITTED_TEE_WIDTH_ADJUSTMENT,
+                    scaleY: affine.placement.scaleY * PEAR_IVORY_FITTED_TEE_SCALE,
+                    translateYPct: affine.placement.translateYPct
+                      + IVORY_FITTED_TEE_ANCHOR_Y_PCT * affine.placement.scaleY
+                      * (PEAR_IVORY_FITTED_TEE_PREVIOUS_SCALE - PEAR_IVORY_FITTED_TEE_COMPENSATION_SCALE)
+                      + PEAR_IVORY_FITTED_TEE_TRANSLATE_Y_PCT,
+                  }
+                : affine.placement;
+              imagePath = rectangleSource.imagePath;
+            } else if (bodyPreset === "apple") {
+              placement = rectangleSource.placement;
+              imagePath = rectangleSource.imagePath;
+            }
           }
           const box = overlayPlacementStyle({
             ...placement,
@@ -200,7 +230,10 @@ const rect =
           // Рисуем контейнер вещи и саму картинку внутри
           return (
             <div key={`${slot}_${item.id}`} style={box}>
-              <img
+              {applyPearContour ? (
+                <PearTeeContour imagePath={imagePath} alt={item.name}
+                  maxRenderedWidth={Math.min(width, height * 1024 / 1536) * placement.scaleX} />
+              ) : <img
                 src={imagePath}
                 alt={item.name}
                 style={{
@@ -209,7 +242,7 @@ const rect =
                   objectFit: "contain", // вписываем вещь в область без обрезки
                   objectPosition: "center",
                 }}
-              />
+              />}
             </div>
           );
         })}
