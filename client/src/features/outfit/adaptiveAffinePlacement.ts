@@ -5,8 +5,7 @@ import type { FitIntent } from "./types.js";
 
 export type AdaptiveAffineCategory = "tops" | "bottoms" | "outerwear";
 
-type AffineLandmarks = Pick<BodyLandmarkProfile, "canvas" | "neckCenter" | "shoulder" | "waist" | "hips">
-  & Partial<Pick<BodyLandmarkProfile, "ankle">>;
+type AffineLandmarks = Pick<BodyLandmarkProfile, "canvas" | "neckCenter" | "shoulder" | "waist" | "hips" | "ankle">;
 
 export type AdaptiveAffinePlacementResult =
   | { status: "identity" | "accepted"; placement: OverlayPlacement; reason: string }
@@ -62,7 +61,7 @@ function measurements(category: string, profile: AffineLandmarks) {
         profile.waist.viewerLeft, profile.waist.viewerRight, profile.hips.viewerLeft, profile.hips.viewerRight],
     };
   }
-  if (category === "bottoms" && profile.ankle) {
+  if (category === "bottoms") {
     const waist = center(profile.waist.viewerLeft, profile.waist.viewerRight);
     const ankles = center(profile.ankle.viewerLeft, profile.ankle.viewerRight);
     return {
@@ -87,7 +86,7 @@ export function calculateAdaptiveAffinePlacement(
     return { status: "identity", placement: input.calibratedPlacement, reason: "same_body_preset" };
   }
   if (input.sourceBodyPreset !== "rectangle"
-    || (input.destinationBodyPreset !== "apple" && !(input.destinationBodyPreset === "pear" && input.category === "tops"))) {
+    || (input.destinationBodyPreset !== "apple" && input.destinationBodyPreset !== "pear")) {
     return { status: "fallback", reason: "unsupported_body_pair" };
   }
 

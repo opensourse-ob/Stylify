@@ -83,7 +83,10 @@ export const bodyLandmarkProfiles = {
     shoulder: { viewerLeft: point(390, 298), viewerRight: point(638, 298) },
     waist: { viewerLeft: point(413, 520), viewerRight: point(603, 520) },
     hips: { viewerLeft: point(354, 718), viewerRight: point(650, 718) },
+    ankle: { viewerLeft: point(435, 1328), viewerRight: point(568, 1328) },
+    // Barefoot sole line sampled from the approved Pear reference.
+    floorBaseline: 1440,
   },
 } as const satisfies Record<"rectangle" | "apple", BodyLandmarkProfile> & {
-  pear: Pick<BodyLandmarkProfile, "canvas" | "neckCenter" | "shoulder" | "waist" | "hips">;
+  pear: Pick<BodyLandmarkProfile, "canvas" | "neckCenter" | "shoulder" | "waist" | "hips" | "ankle" | "floorBaseline">;
 };
