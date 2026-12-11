@@ -178,9 +178,9 @@ function affineTransform(source: WarpTriangle, destination: WarpTriangle) {
   };
 }
 
-function drawTriangle(
+export function drawTriangle(
   context: CanvasRenderingContext2D,
-  placedSource: HTMLCanvasElement,
+  placedSource: CanvasImageSource,
   triangle: TopWarpTriangle
 ) {
   const clip = expandedTriangle(triangle.destination, triangle.clipExpansion ?? 0.8);

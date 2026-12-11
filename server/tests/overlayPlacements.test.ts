@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import test from "node:test";
+import { resolveAppleFootOcclusion } from "../../client/src/features/outfit/appleFootOcclusion";
 import {
   ITEM_OVERLAY_PLACEMENTS,
   isItemReadyForPreset,
@@ -372,7 +373,7 @@ test("OutfitPreview applies affine placement to oversized outerwear on Apple", a
     "translate(0.29296875%, -0.7161458333333343%) scale(1.131, 1.045675057208238)");
 });
 
-test("unprofiled rear-facing footwear retains its safe calibrated placement on Apple", async () => {
+test("Apple shoes use their body-specific full-canvas Wear asset", async () => {
   const item = {
     id: "camel_short_shearling_boots", name: "Camel Short Shearling Boots",
     category: "shoes", fitIntent: "regular",
@@ -381,7 +382,7 @@ test("unprofiled rear-facing footwear retains its safe calibrated placement on A
   const layer = await renderItemLayer(item, "apple");
   assert.equal(layer.props.children.type, "img");
   assert.equal(layer.props.children.props.src,
-    "/images/shoes/camel_short_shearling_boots_overlay.png");
+    "/images/shoes/camel_boots_apple_wear.png");
   assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
 });
 
@@ -395,6 +396,73 @@ test("Rectangle shoes retain their exact calibrated image placement", async () =
   assert.equal(layer.props.children.type, "img");
   assert.equal(layer.props.children.props.src, "/images/shoes/black_wavy_sole_sneakers_worn.png");
   assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
+});
+
+test("shoe assets resolve by preset while catalog thumbnails and other preset fallbacks stay unchanged", async () => {
+  const cases = [
+    {
+      id: "black_wavy_sole_sneakers",
+      image: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png",
+      apple: "/images/shoes/black_sneakers_apple_wear.png",
+      rectangle: "/images/shoes/black_wavy_sole_sneakers_worn.png",
+    },
+    {
+      id: "camel_short_shearling_boots",
+      image: "/images/catalog/shoes/camel_short_shearling_boots.png",
+      apple: "/images/shoes/camel_boots_apple_wear.png",
+      rectangle: "/images/shoes/camel_short_shearling_boots_overlay.png",
+    },
+  ];
+  for (const shoe of cases) {
+    assert.equal(resolveCatalogImagePath(shoe), shoe.image);
+    for (const preset of ["apple", "rectangle"] as const) {
+      const resolved = resolveOverlayPlacement(shoe, preset, fallback);
+      assert.equal(resolved.source, "manifest");
+      assert.equal(resolved.imagePath, shoe[preset]);
+      assert.deepEqual(resolved.placement.rect, { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 });
+      assert.equal(resolved.placement.translateXPct, 0);
+      assert.equal(resolved.placement.translateYPct, 0);
+      assert.equal(resolved.placement.scaleX, 1);
+      assert.equal(resolved.placement.scaleY, 1);
+      const layer = await renderItemLayer({ ...shoe, name: "Display name is not an asset key", category: "shoes", fitIntent: "regular" }, preset);
+      assert.equal(layer.props.children.type, "img");
+      assert.equal(layer.props.children.props.src, shoe[preset]);
+    }
+    for (const preset of ["pear", "hourglass"] as const) {
+      const resolved = resolveOverlayPlacement(shoe, preset, fallback);
+      assert.equal(resolved.source, "fallback");
+      assert.equal(resolved.imagePath, shoe.image);
+      assert.deepEqual(resolved.placement, fallback);
+    }
+  }
+});
+
+test("Apple foot occlusion is conditional and shares the avatar content box beneath shoes", async () => {
+  const OutfitPreview = await loadOutfitPreview();
+  const shoes = [
+    { id: "black_wavy_sole_sneakers", image: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png", category: "shoes" as const },
+    { id: "camel_short_shearling_boots", image: "/images/catalog/shoes/camel_short_shearling_boots.png", category: "shoes" as const },
+  ];
+  for (const shoe of shoes) {
+    assert.equal(resolveAppleFootOcclusion("apple", shoe), "/images/shoes/apple_feet_occlusion.png");
+    for (const preset of ["rectangle", "pear", "hourglass"] as const) assert.equal(resolveAppleFootOcclusion(preset, shoe), null);
+    assert.equal(resolveAppleFootOcclusion("apple", { ...shoe, image: "/unmatched.png" }), null);
+    const preview = OutfitPreview({ avatarUrl: "blob:test-avatar", selectedBySlot: { shoes: shoe }, layerOrder: ["shoes"], bodyPreset: "apple" }) as any;
+    const [avatarLayer, shoeLayers] = preview.props.children.props.children;
+    const [avatar, patch] = avatarLayer.props.children;
+    assert.equal(patch.props.src, "/images/shoes/apple_feet_occlusion.png");
+    for (const key of ["width", "height", "objectFit", "border", "borderRadius"] as const) assert.equal(patch.props.style[key], avatar.props.style[key]);
+    assert.equal(patch.props.style.borderColor, "transparent");
+    assert.equal(patch.props.style.inset, 0);
+    assert.equal(avatarLayer.props.style.zIndex, 0);
+    assert.ok(shoeLayers[0].props.style.zIndex > avatarLayer.props.style.zIndex);
+    const withoutAvatar = OutfitPreview({ avatarUrl: "", selectedBySlot: { shoes: shoe }, layerOrder: ["shoes"], bodyPreset: "apple" }) as any;
+    assert.equal(withoutAvatar.props.children.props.children[0].props.children[1], null);
+  }
+  assert.equal(resolveAppleFootOcclusion("apple", undefined), null);
+  assert.equal(resolveAppleFootOcclusion("apple", { ...shoes[0], id: "unsupported" }), null);
+  const noShoes = OutfitPreview({ avatarUrl: "blob:test-avatar", selectedBySlot: {}, layerOrder: ["shoes"], bodyPreset: "apple" }) as any;
+  assert.equal(noShoes.props.children.props.children[0].props.children[1], null);
 });
 
 test("OutfitPreview affine fallback uses the original Rectangle placement", async () => {

@@ -1,5 +1,6 @@
 // Категории одежд
 export type Slot = "top" | "bottom" | "shoes" | "outerwear";
+export type GarmentLoadResult = "ready" | "usable-fallback" | "failed";
 export type FitIntent = "fitted" | "regular" | "relaxed" | "oversized";
 
 export interface Item {
