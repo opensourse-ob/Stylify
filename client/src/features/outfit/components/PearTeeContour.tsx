@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { GarmentLoadResult } from "../types";
 import { createDenseDisplacementTriangles, drawTriangle } from "../topWarpEngine";
 
 const WIDTH = 1024;
@@ -102,42 +103,50 @@ export default function PearTeeContour({
   maxRenderedWidth: number;
   stripedTop?: boolean;
   upperContour?: PearUpperContour;
-  onSettled?: () => void;
+  onSettled?: (result: GarmentLoadResult) => void;
 }) {
   const upperMask = upperContour ? UPPER_MASKS[upperContour] : undefined;
   const waitForContour = stripedTop || Boolean(upperMask);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [imageSettled, setImageSettled] = useState(false);
+  const [imageResult, setImageResult] = useState<"ready" | "failed">();
+  const [warpFailure, setWarpFailure] = useState<"usable-fallback" | "failed">();
 
   useEffect(() => {
-    if (ready || (failed && imageSettled)) onSettled?.();
-  }, [ready, failed, imageSettled, onSettled]);
+    if (warpFailure === "failed" || (warpFailure && imageResult === "failed")) onSettled?.("failed");
+    else if (ready) onSettled?.("ready");
+    else if (warpFailure === "usable-fallback" && imageResult === "ready") onSettled?.("usable-fallback");
+  }, [ready, warpFailure, imageResult, onSettled]);
 
   useEffect(() => {
     let active = true;
     setReady(false);
     setFailed(false);
+    setWarpFailure(undefined);
     const source = new Image();
-    const showFallback = () => {
-      if (active) setFailed(true);
+    const showFallback = (result: "usable-fallback" | "failed") => {
+      if (active) {
+        setFailed(true);
+        setWarpFailure(result);
+      }
     };
-    source.onerror = showFallback;
+    source.onerror = () => showFallback("failed");
     source.onload = () => {
       if (!active) return;
 
       try {
         const context = canvasRef.current?.getContext("2d");
-        if (!context || source.naturalWidth !== WIDTH || source.naturalHeight !== HEIGHT
-          || maxRenderedWidth <= 0) return showFallback();
+        if (!context) return showFallback("failed");
+        if (source.naturalWidth !== WIDTH || source.naturalHeight !== HEIGHT
+          || maxRenderedWidth <= 0) return showFallback("usable-fallback");
         // Convert preview pixels into source pixels before the parent CSS scale.
         const maxShift = MAX_RENDERED_SHIFT * WIDTH / maxRenderedWidth;
         const interiorBlend = Math.max(38, 1.6 * maxShift);
         const patch = upperMask ?? (stripedTop ? STRIPED_TOP_PATCH : PATCH);
         const renderedBounds = canvasRef.current?.getBoundingClientRect();
         if (waitForContour && (!renderedBounds || renderedBounds.width <= 0 || renderedBounds.height <= 0)) {
-          return showFallback();
+          return showFallback("usable-fallback");
         }
         const sourcePixelsPerRenderedX = WIDTH / Math.max(1, renderedBounds?.width ?? 0);
         const sourcePixelsPerRenderedY = HEIGHT / Math.max(1, renderedBounds?.height ?? 0);
@@ -170,7 +179,7 @@ export default function PearTeeContour({
         }
         setReady(true);
       } catch {
-        showFallback();
+        showFallback("failed");
       }
     };
     source.src = imagePath;
@@ -179,8 +188,8 @@ export default function PearTeeContour({
 
   return (
     <>
-      <img src={imagePath} alt={alt} onLoad={() => setImageSettled(true)}
-        onError={() => setImageSettled(true)} style={{
+      <img src={imagePath} alt={alt} onLoad={() => setImageResult("ready")}
+        onError={() => setImageResult("failed")} style={{
         width: "100%", height: "100%", objectFit: "contain",
         opacity: ready || (waitForContour && !failed) ? 0 : 1,
       }} />

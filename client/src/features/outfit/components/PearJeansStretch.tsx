@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
+import type { GarmentLoadResult } from "../types";
 import { createDenseDisplacementTriangles, drawTriangle, TOP_WARP_CANVAS } from "../topWarpEngine";
 
 // Source rows sampled from the ripped wide-leg Wear overlay. Displacements
@@ -61,7 +62,7 @@ export default function PearJeansStretch({ imagePath, alt, mode, onSettled }: {
   imagePath: string;
   alt: string;
   mode: NonNullable<ReturnType<typeof pearBottomDeformation>>;
-  onSettled?: () => void;
+  onSettled?: (result: GarmentLoadResult) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
@@ -71,13 +72,20 @@ export default function PearJeansStretch({ imagePath, alt, mode, onSettled }: {
   function draw(event: SyntheticEvent<HTMLImageElement>) {
     setReady(false);
     const image = event.currentTarget;
+    let result: GarmentLoadResult = "failed";
     try {
-      if (image.naturalWidth !== width || image.naturalHeight !== height) return;
+      if (image.naturalWidth !== width || image.naturalHeight !== height) {
+        result = "usable-fallback";
+        return;
+      }
       const output = canvas.current;
       const context = output?.getContext("2d");
       if (!output || !context) return;
       const renderedHeight = image.getBoundingClientRect().height;
-      if (renderedHeight <= 0) return;
+      if (renderedHeight <= 0) {
+        result = "usable-fallback";
+        return;
+      }
       // Convert rendered CSS pixels back through the accepted affine Y scale.
       const maxShift = Math.min(52, SIDE_PANEL_SHIFT_PX * height / renderedHeight);
       const upwardAdjustment = SIDE_PANEL_UPWARD_ADJUSTMENT_PX * height / renderedHeight;
@@ -105,16 +113,17 @@ export default function PearJeansStretch({ imagePath, alt, mode, onSettled }: {
         drawUpperSidePanels(context, stretched, sidePanelShift);
       }
       setReady(true);
+      result = "ready";
     } catch {
       // Retain the accepted affine image if canvas drawing fails.
     } finally {
-      onSettled?.();
+      onSettled?.(result);
     }
   }
 
   return (
     <>
-      <img src={imagePath} alt={alt} onLoad={draw} onError={onSettled} style={{
+      <img src={imagePath} alt={alt} onLoad={draw} onError={() => onSettled?.("failed")} style={{
         width: "100%", height: "100%", objectFit: "contain", opacity: ready ? 0 : 1,
       }} />
       <canvas ref={canvas} width={width} height={outputHeight} aria-hidden="true" style={{

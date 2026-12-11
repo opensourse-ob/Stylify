@@ -1,5 +1,5 @@
 // Импортируем типы для строгой типизации пропсов
-import type { Item, Slot, SelectedBySlot } from "../types";
+import type { GarmentLoadResult, Item, Slot, SelectedBySlot } from "../types";
 import type { CSSProperties } from "react";
 import { useLayoutEffect, useState } from "react";
 import { LAYOUT_PRESETS } from "../../../config/layoutPresets";
@@ -26,20 +26,22 @@ function PearShoeLayer({ imagePath, alt, splitPct, scaleX, onLeftSettled, onRigh
   alt: string;
   splitPct: number;
   scaleX: number;
-  onLeftSettled: () => void;
-  onRightSettled: () => void;
+  onLeftSettled: (result: GarmentLoadResult) => void;
+  onRightSettled: (result: GarmentLoadResult) => void;
 }) {
   const imageStyle: CSSProperties = {
     position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain",
   };
   return (
     <>
-      <img src={imagePath} alt={alt} onLoad={onLeftSettled} onError={onLeftSettled} style={{
+      <img src={imagePath} alt={alt} onLoad={() => onLeftSettled("ready")}
+        onError={() => onLeftSettled("failed")} style={{
         ...imageStyle,
         clipPath: `inset(0 ${100 - splitPct}% 0 0)`,
         transform: `translateX(${PEAR_LEFT_SHOE_OFFSET_PX / scaleX}px)`,
       }} />
-      <img src={imagePath} alt="" aria-hidden="true" onLoad={onRightSettled} onError={onRightSettled} style={{
+      <img src={imagePath} alt="" aria-hidden="true" onLoad={() => onRightSettled("ready")}
+        onError={() => onRightSettled("failed")} style={{
         ...imageStyle, clipPath: `inset(0 0 0 ${splitPct}%)`,
       }} />
     </>
@@ -192,13 +194,14 @@ function PearClothingBatch({ visible, onReady, ...props }: Props & {
   visible: boolean;
   onReady?: () => void;
 }) {
-  const [settledLayers, setSettledLayers] = useState<Record<string, true>>({});
-  const { layers, waitingFor } = renderClothingLayers(props, settledLayers, (key) => {
-    setSettledLayers((previous) => previous[key] ? previous : { ...previous, [key]: true });
+  const [layerResults, setLayerResults] = useState<Partial<Record<string, GarmentLoadResult>>>({});
+  const { layers, canPromote } = renderClothingLayers(props, layerResults, (key, result) => {
+    setLayerResults((previous) => previous[key] === result || previous[key] === "failed"
+      ? previous : { ...previous, [key]: result });
   });
   useLayoutEffect(() => {
-    if (!visible && waitingFor.length === 0) onReady?.();
-  }, [visible, waitingFor.length, onReady]);
+    if (!visible && canPromote) onReady?.();
+  }, [visible, canPromote, onReady]);
   return <div aria-hidden={!visible || undefined} style={{
     position: "absolute", inset: 0, opacity: visible ? 1 : 0, pointerEvents: "none",
   }}>{layers}</div>;
@@ -206,12 +209,14 @@ function PearClothingBatch({ visible, onReady, ...props }: Props & {
 
 function renderClothingLayers({
   avatarUrl, avatarGenerationId, selectedBySlot, layerOrder, width = 360, height = 640, bodyPreset,
-}: Props, settledLayers: Record<string, true> = {}, markSettled?: (key: string) => void) {
-  const waitingFor: string[] = [];
+}: Props, layerResults: Partial<Record<string, GarmentLoadResult>> = {},
+  markSettled?: (key: string, result: GarmentLoadResult) => void) {
+  let canPromote = true;
   function trackLayer(key: string) {
     if (!markSettled) return undefined;
-    if (!settledLayers[key]) waitingFor.push(key);
-    return () => markSettled(key);
+    const result = layerResults[key];
+    if (result !== "ready" && result !== "usable-fallback") canPromote = false;
+    return (result: GarmentLoadResult) => markSettled(key, result);
   }
   const layers = layerOrder.map((slot, i) => {
     const item = selectedBySlot[slot]; // берём вещь для текущего слота
@@ -389,8 +394,8 @@ const rect =
           key={usePearShoePlacement ? imagePath : undefined}
           src={imagePath}
           alt={item.name}
-          onLoad={onLayerSettled}
-          onError={onLayerSettled}
+          onLoad={onLayerSettled ? () => onLayerSettled(source === "fallback" ? "usable-fallback" : "ready") : undefined}
+          onError={onLayerSettled ? () => onLayerSettled("failed") : undefined}
           style={{
             width: "100%",
             height: "100%",
@@ -401,5 +406,5 @@ const rect =
       </div>
     );
   });
-  return { layers, waitingFor };
+  return { layers, canPromote };
 }
