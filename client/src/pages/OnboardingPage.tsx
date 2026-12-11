@@ -104,8 +104,17 @@ useEffect(() => {
 }, [user?.id]);
 
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
-  const file = e.target.files?.[0];
+  const input = e.currentTarget;
+  const files = input.files;
+  const file = files?.[0];
   if (!file) return;
+
+  if (files?.length !== 1 || !file.type.toLowerCase().startsWith("image/")
+    || !/\.(?:jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?|ico)$/i.test(file.name)) {
+    input.value = "";
+    setErrorMessage("Please select one image file, such as a JPG, PNG, or WebP photo.");
+    return;
+  }
 
   if (!user?.id) {
     setErrorMessage("User session was not found. Please sign in again.");
