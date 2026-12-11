@@ -5,9 +5,12 @@ import { resolve } from "node:path";
 import test from "node:test";
 import {
   ITEM_OVERLAY_PLACEMENTS,
+  isItemReadyForPreset,
   overlayPlacementStyle,
+  resolveCatalogImagePath,
   resolveBodyPlacement,
   resolveOverlayPlacement,
+  resolveOverlayZIndex,
   type OverlayPlacement,
 } from "../../client/src/config/overlayPlacements";
 const requireFromClient = createRequire(resolve(process.cwd(), "../client/package.json"));
@@ -35,6 +38,96 @@ const fittedTee = {
   id: "ivory_fitted_tee",
   image: "/images/tops/ivory_fitted_tee.png",
 };
+
+const baggyBlueJeans = {
+  id: "bottom_001",
+  image: "/images/catalog/bottoms/jeans_baggy_fall_blue.png",
+};
+
+test("catalog readiness requires an exact identity with a Rectangle placement", () => {
+  assert.equal(isItemReadyForPreset(fittedTee, "rectangle"), true);
+  assert.equal(isItemReadyForPreset(baggyBlueJeans, "rectangle"), true);
+  assert.equal(isItemReadyForPreset({
+    id: "oversized_chocolate_leather_jacket",
+    image: "/images/catalog/outerwear/oversized_chocolate_leather_jacket.png",
+  }, "rectangle"), true);
+
+  assert.equal(isItemReadyForPreset({ ...fittedTee, id: "legacy_top" }, "rectangle"), false);
+  assert.equal(isItemReadyForPreset({
+    ...fittedTee,
+    image: "/images/tops/not-the-fitted-tee.png",
+  }, "rectangle"), false);
+  assert.equal(isItemReadyForPreset(fittedTee, "pear"), false);
+});
+
+test("catalog resolution keeps the clean product asset separate", () => {
+  assert.equal(resolveCatalogImagePath({
+    id: "bottom_001",
+    image: "/images/bottoms/jeans_baggy_fall_blue.png",
+  }), "/images/catalog/bottoms/jeans_baggy_fall_blue.png");
+});
+
+test("Rectangle resolves the baggy-jeans overlay separately from its catalog image", () => {
+  const result = resolveOverlayPlacement(baggyBlueJeans, "rectangle", fallback);
+  assert.equal(result.source, "manifest");
+  assert.equal(
+    result.imagePath,
+    "/images/overlays/rectangle/bottoms/jeans_baggy_fall_blue.png"
+  );
+  assert.deepEqual(result.placement, ITEM_OVERLAY_PLACEMENTS.bottom_001.bodyPresets?.rectangle);
+  assert.deepEqual(overlayPlacementStyle(result.placement), {
+    position: "absolute",
+    top: "0%",
+    left: "0%",
+    width: "100%",
+    height: "100%",
+    transform: "translate(0%, 0%) scale(1, 1)",
+    transformOrigin: "center top",
+    zIndex: 1,
+  });
+});
+
+test("baggy-jeans placement requires the exact item ID and image path", () => {
+  for (const item of [
+    { ...baggyBlueJeans, id: "bottom_001_copy" },
+    { ...baggyBlueJeans, image: "/images/catalog/bottoms/jeans_baggy_fall_blue.png.backup" },
+  ]) {
+    const result = resolveOverlayPlacement(item, "rectangle", fallback);
+    assert.equal(result.source, "fallback");
+    assert.deepEqual(result.placement, fallback);
+    assert.equal(result.imagePath, item.image);
+  }
+});
+
+test("only the exact fitted-tee and baggy-jeans pair raises the jeans above the tee", () => {
+  const selectedPair = {
+    top: fittedTee,
+    bottom: baggyBlueJeans,
+  };
+  assert.equal(resolveOverlayZIndex(baggyBlueJeans, selectedPair, 1), 3);
+  assert.equal(resolveOverlayZIndex(fittedTee, selectedPair, 2), 2);
+
+  assert.equal(resolveOverlayZIndex(baggyBlueJeans, {
+    ...selectedPair,
+    top: { id: "top_007", image: "/images/tops/ivory_serenity_tee.png" },
+  }, 1), 1);
+  assert.equal(resolveOverlayZIndex({
+    id: "bottom_002",
+    image: "/images/bottoms/jeans_skinny_blue.png",
+  }, {
+    ...selectedPair,
+    bottom: { id: "bottom_002", image: "/images/bottoms/jeans_skinny_blue.png" },
+  }, 1), 1);
+});
+
+for (const bodyPreset of ["pear", "hourglass", "apple"] as const) {
+  test(`baggy jeans use the supplied legacy fallback for ${bodyPreset}`, () => {
+    const result = resolveOverlayPlacement(baggyBlueJeans, bodyPreset, fallback);
+    assert.equal(result.source, "fallback");
+    assert.deepEqual(result.placement, fallback);
+    assert.equal(result.imagePath, baggyBlueJeans.image);
+  });
+}
 
 test("Rectangle resolves to the exact verified fitted-tee placement", () => {
   const result = resolveOverlayPlacement(fittedTee, "rectangle", fallback);
@@ -85,7 +178,7 @@ test("a verified base supports future configurations without a body override", (
     translateYPct: 2,
   };
   assert.deepEqual(resolveBodyPlacement({
-    expectedImagePath: "/images/tops/future.png",
+    catalogImagePath: "/images/tops/future.png",
     base: verifiedBase,
   }, "apple"), verifiedBase);
 });
@@ -106,6 +199,53 @@ test("OutfitPreview has no filename-specific fitted-tee conditional", () => {
   );
   assert.equal(source.includes("includes(\"ivory_fitted_tee.png\")"), false);
   assert.equal(source.includes("includes('ivory_fitted_tee.png')"), false);
+  assert.equal(source.includes("jeans_baggy_fall_blue"), false);
+});
+
+test("Rectangle baggy-jeans overlay has the approved RGBA geometry", () => {
+  const png = readFileSync(
+    resolve(
+      process.cwd(),
+      "../client/public/images/overlays/rectangle/bottoms/jeans_baggy_fall_blue.png"
+    )
+  );
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(png.toString("ascii", 12, 16), "IHDR");
+  assert.equal(png.readUInt32BE(16), 1024);
+  assert.equal(png.readUInt32BE(20), 1536);
+  assert.equal(png[25], 6);
+});
+
+test("OutfitPreview layers only the exact tucked pair with jeans above the tee", async () => {
+  const OutfitPreview = await loadOutfitPreview();
+  const item = (identity: typeof fittedTee, category: "top" | "bottom") => ({
+    ...identity,
+    name: identity.id,
+    category,
+  });
+  const renderLayers = (top: typeof fittedTee) => {
+    const preview = OutfitPreview({
+      avatarUrl: "blob:test-avatar",
+      selectedBySlot: {
+        top: item(top, "top"),
+        bottom: item(baggyBlueJeans, "bottom"),
+      },
+      layerOrder: ["bottom", "top"],
+      bodyPreset: "rectangle",
+    }) as any;
+    return preview.props.children.props.children[1];
+  };
+
+  const pairedLayers = renderLayers(fittedTee);
+  assert.equal(pairedLayers[0].props.style.zIndex, 3);
+  assert.equal(pairedLayers[1].props.style.zIndex, 2);
+
+  const defaultLayers = renderLayers({
+    id: "top_007",
+    image: "/images/tops/ivory_serenity_tee.png",
+  });
+  assert.equal(defaultLayers[0].props.style.zIndex, 1);
+  assert.equal(defaultLayers[1].props.style.zIndex, 2);
 });
 
 test("OutfitPreview omits an empty avatar image without removing its stable layers", async () => {

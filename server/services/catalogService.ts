@@ -35,10 +35,10 @@ export function createGetOutfit(query: Query) {
       return res.status(400).json({ error: "Unsupported catalog style" });
     }
 
-    const requestedLimit = Number(req.query.limit ?? 7);
+    const requestedLimit = Number(req.query.limit ?? 12);
     const limitPerCategory = Number.isInteger(requestedLimit)
       ? Math.min(Math.max(requestedLimit, 1), 12)
-      : 7;
+      : 12;
     const categories = ["tops", "bottoms", "outerwear", "shoes"];
 
     try {

@@ -1,6 +1,7 @@
 // Импортируем тип Item, который описывает структуру объекта одежды
 // (например: { id, name, image, category, color, season, ... })
 import type { Item } from "../types";
+import { useEffect, useRef, useState } from "react";
 
 // Описываем интерфейс Props — какие свойства получает этот компонент
 interface Props {
@@ -13,18 +14,39 @@ interface Props {
 export default function ItemCard({ item, onSelect }: Props) {
   // Деструктурируем нужные поля из объекта item
   // чтобы не писать каждый раз item.name, item.image, item.category
-  const { name, image, category } = item;
+  const { name, image } = item;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [shouldLoadImage, setShouldLoadImage] = useState(false);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || shouldLoadImage) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setShouldLoadImage(true);
+        observer.disconnect();
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [shouldLoadImage]);
 
 return (
   <div
+    ref={cardRef}
     style={{
       background: "rgba(255, 250, 245, 0.82)",
       border: "1px solid rgba(228, 216, 204, 0.7)",
       borderRadius: "18px",
       padding: "10px",
-      display: "flex",
-      flexDirection: "column",
-      minHeight: "auto",
+      boxSizing: "border-box",
+      display: "grid",
+      gridTemplateRows: "160px 34px 34px",
+      gap: 8,
+      overflow: "hidden",
       boxShadow: "0 6px 18px rgba(80, 60, 40, 0.06)",
     }}
   >
@@ -32,7 +54,7 @@ return (
     <div
       style={{
         width: "100%",
-        height: 220,
+        height: "100%",
         borderRadius: 14,
         background: "rgba(243, 237, 231, 0.65)",
         display: "flex",
@@ -42,9 +64,11 @@ return (
       }}
     >
       <img
-        src={image}
+        src={shouldLoadImage ? image : undefined}
         alt={name}
         draggable={false}
+        loading="lazy"
+        decoding="async"
         style={{
           width: "92%",
           height: "92%",
@@ -55,46 +79,41 @@ return (
 
     {/* CONTENT */}
     <div
+      title={name}
       style={{
-        marginTop: 10,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
+        fontSize: 14,
+        fontWeight: 700,
+        color: "#2e2a25",
+        lineHeight: "17px",
+        height: 34,
+        display: "-webkit-box",
+        WebkitBoxOrient: "vertical",
+        WebkitLineClamp: 2,
+        overflow: "hidden",
+        overflowWrap: "anywhere",
       }}
     >
-      <div
-        style={{
-          fontSize: 14,
-          fontWeight: 700,
-          color: "#2e2a25",
-          lineHeight: 1.2,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {name}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onSelect(item)}
-        style={{
-          borderRadius: "999px",
-          padding: "7px 14px",
-          border: "none",
-          background: "#2e2a25",
-          color: "#fff",
-          fontSize: 13,
-          fontWeight: 700,
-          cursor: "pointer",
-          flexShrink: 0,
-        }}
-      >
-        Wear
-      </button>
+      {name}
     </div>
+
+    <button
+      type="button"
+      onClick={() => onSelect(item)}
+      style={{
+        width: "100%",
+        minHeight: 34,
+        borderRadius: "999px",
+        padding: "7px 14px",
+        border: "none",
+        background: "#2e2a25",
+        color: "#fff",
+        fontSize: 13,
+        fontWeight: 700,
+        cursor: "pointer",
+      }}
+    >
+      Wear
+    </button>
   </div>
 );
 }

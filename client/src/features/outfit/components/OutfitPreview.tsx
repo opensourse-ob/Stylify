@@ -5,6 +5,7 @@ import type { BodyPreset } from "../../../config/bodyPresets";
 import {
   overlayPlacementStyle,
   resolveOverlayPlacement,
+  resolveOverlayZIndex,
   type OverlayPlacement,
 } from "../../../config/overlayPlacements";
 
@@ -110,14 +111,17 @@ const rect =
             transformOrigin: "center center",
             zIndex: i + 1,
           };
-          const { placement } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
-          const box = overlayPlacementStyle(placement);
+          const { placement, imagePath } = resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
+          const box = overlayPlacementStyle({
+            ...placement,
+            zIndex: resolveOverlayZIndex(item, selectedBySlot, placement.zIndex),
+          });
 
           // Рисуем контейнер вещи и саму картинку внутри
           return (
             <div key={`${slot}_${item.id}`} style={box}>
               <img
-                src={item.image}
+                src={imagePath}
                 alt={item.name}
                 style={{
                   width: "100%",
