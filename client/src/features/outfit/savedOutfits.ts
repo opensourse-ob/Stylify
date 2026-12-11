@@ -1,11 +1,14 @@
-import type { Item, SelectedBySlot, Slot } from "./types.js";
-import { resolveCatalogImagePath } from "../../config/overlayPlacements.js";
+import type { FitIntent, Item, SelectedBySlot, Slot } from "./types.js";
+import { isItemReadyForPreset, resolveCatalogImagePath } from "../../config/overlayPlacements.js";
+import { normalizeFitIntent } from "./catalogState.js";
 
 export type SavedOutfitCanonicalItem = {
   id: string;
   name: string;
   category: string;
   image: string;
+  fitIntent?: FitIntent | null;
+  universal_fit?: boolean;
   style_tags?: string[];
   z_index?: number;
 };
@@ -60,13 +63,19 @@ export function reopenSavedOutfit(outfit: SavedOutfit) {
       unavailableSlots.push(saved.slot);
       continue;
     }
-    selected[slot] = {
+    const item: Item = {
       id: saved.item.id,
       name: saved.item.name,
       category: slot,
       image: resolveCatalogImagePath({ id: saved.item.id, image: saved.item.image }),
+      fitIntent: normalizeFitIntent(saved.item.fitIntent),
       ...(saved.item.style_tags ? { style_tags: saved.item.style_tags } : {}),
     };
+    if (saved.item.universal_fit === false || !isItemReadyForPreset(item, "rectangle")) {
+      unavailableSlots.push(slot);
+      continue;
+    }
+    selected[slot] = item;
   }
 
   return { selected, unavailableSlots };

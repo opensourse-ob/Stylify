@@ -23,6 +23,7 @@ import {
 } from "../features/outfit/savedOutfits";
 import {
   createLatestRequestGuard,
+  normalizeFitIntent,
   reconcileSelectedItems,
   STYLE_TABS,
   styleForTab,
@@ -68,6 +69,7 @@ function StylifyAppContent({
 
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarGenerationId, setAvatarGenerationId] = useState<number | null>(null);
   const [activeStyleTab, setActiveStyleTab] = useState<StyleTab>("All");
   const [displayName, setDisplayName] = useState("");
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -174,6 +176,8 @@ function StylifyAppContent({
   async function loadLatestAvatar() {
     if (!currentUserId) return;
 
+    setAvatarGenerationId(null);
+
     try {
       const latest = await getLatestAvatarGeneration(currentUserId);
 
@@ -186,6 +190,7 @@ function StylifyAppContent({
           return;
         }
         avatarObjectUrl = objectUrl;
+        setAvatarGenerationId(latest.id);
         setAvatarUrl(objectUrl);
       }
     } catch (err) {
@@ -245,6 +250,7 @@ function StylifyAppContent({
               name: it.name,
               image,
               category,
+              fitIntent: normalizeFitIntent(it.fitIntent),
               style_tags,
               seasons,
             } as Item;
@@ -344,20 +350,13 @@ function StylifyAppContent({
     try {
       const saved = await getSavedOutfit(outfitId);
       const reopened = reopenSavedOutfit(saved);
-      const readySelected = Object.fromEntries(
-        Object.entries(reopened.selected).filter(([, item]) =>
-          isItemReadyForPreset(item, "rectangle")
-        )
-      ) as SelectedBySlot;
-      const omittedLegacyItem = Object.keys(readySelected).length <
-        Object.keys(reopened.selected).length;
       catalogAbortController.current?.abort();
       catalogAbortController.current = null;
       catalogRequestGuard.current.begin();
       setCatalogLoading(false);
-      setSelectedBySlot(readySelected);
+      setSelectedBySlot(reopened.selected);
       showToast(
-        reopened.unavailableSlots.length > 0 || omittedLegacyItem
+        reopened.unavailableSlots.length > 0
           ? "Some saved items are no longer available. The remaining items were opened."
           : "Saved look opened."
       );
@@ -669,6 +668,7 @@ function StylifyAppContent({
               >
                 <OutfitPreview
                   avatarUrl={previewAvatarUrl}
+                  avatarGenerationId={avatarGenerationId}
                   selectedBySlot={selectedBySlot}
                   layerOrder={["shoes", "bottom", "top", "outerwear"]}
                   width={520}

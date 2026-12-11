@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import test from "node:test";
+import { resolveAppleFootOcclusion } from "../../client/src/features/outfit/appleFootOcclusion";
 import {
   ITEM_OVERLAY_PLACEMENTS,
   isItemReadyForPreset,
@@ -36,13 +37,25 @@ const fallback: OverlayPlacement = {
 
 const fittedTee = {
   id: "ivory_fitted_tee",
-  image: "/images/tops/ivory_fitted_tee.png",
+  image: "/images/catalog/tops/ivory_fitted_tee.png",
 };
 
 const baggyBlueJeans = {
   id: "bottom_001",
   image: "/images/catalog/bottoms/jeans_baggy_fall_blue.png",
 };
+
+async function renderItemLayer(item: any, bodyPreset: "rectangle" | "pear" | "hourglass" | "apple") {
+  const OutfitPreview = await loadOutfitPreview();
+  const preview = OutfitPreview({
+    avatarUrl: "blob:test-avatar",
+    avatarGenerationId: bodyPreset === "apple" ? 36 : 34,
+    selectedBySlot: { [item.category]: item },
+    layerOrder: [item.category],
+    bodyPreset,
+  }) as any;
+  return preview.props.children.props.children[1][0];
+}
 
 test("catalog readiness requires an exact identity with a Rectangle placement", () => {
   assert.equal(isItemReadyForPreset(fittedTee, "rectangle"), true);
@@ -67,14 +80,22 @@ test("catalog resolution keeps the clean product asset separate", () => {
   }), "/images/catalog/bottoms/jeans_baggy_fall_blue.png");
 });
 
-test("Rectangle resolves the baggy-jeans overlay separately from its catalog image", () => {
+function placementWithoutImage(configured: { overlayImagePath?: string } & OverlayPlacement) {
+  const { overlayImagePath: _overlayImagePath, ...placement } = configured;
+  return placement;
+}
+
+test("Rectangle resolves the baggy-jeans image separately while preserving placement", () => {
   const result = resolveOverlayPlacement(baggyBlueJeans, "rectangle", fallback);
   assert.equal(result.source, "manifest");
   assert.equal(
     result.imagePath,
     "/images/overlays/rectangle/bottoms/jeans_baggy_fall_blue.png"
   );
-  assert.deepEqual(result.placement, ITEM_OVERLAY_PLACEMENTS.bottom_001.bodyPresets?.rectangle);
+  assert.deepEqual(
+    result.placement,
+    placementWithoutImage(ITEM_OVERLAY_PLACEMENTS.bottom_001.bodyPresets!.rectangle!)
+  );
   assert.deepEqual(overlayPlacementStyle(result.placement), {
     position: "absolute",
     top: "0%",
@@ -129,10 +150,13 @@ for (const bodyPreset of ["pear", "hourglass", "apple"] as const) {
   });
 }
 
-test("Rectangle resolves to the exact verified fitted-tee placement", () => {
+test("Rectangle resolves the fitted-tee image separately while preserving placement", () => {
   const result = resolveOverlayPlacement(fittedTee, "rectangle", fallback);
   assert.equal(result.source, "manifest");
-  assert.deepEqual(result.placement, ITEM_OVERLAY_PLACEMENTS.ivory_fitted_tee.bodyPresets?.rectangle);
+  assert.deepEqual(
+    result.placement,
+    placementWithoutImage(ITEM_OVERLAY_PLACEMENTS.ivory_fitted_tee.bodyPresets!.rectangle!)
+  );
   assert.deepEqual(overlayPlacementStyle(result.placement), {
     position: "absolute",
     top: "0%",
@@ -286,4 +310,213 @@ test("OutfitPreview renders the avatar image when a URL is available", async () 
   const [avatarLayer] = canvas.props.children;
   assert.equal(avatarLayer.props.children.type, "img");
   assert.equal(avatarLayer.props.children.props.src, "blob:test-avatar");
+});
+
+test("OutfitPreview preserves the exact Rectangle manifest placement", async () => {
+  const item = { ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "fitted" };
+  const layer = await renderItemLayer(item, "rectangle");
+  const expected = placementWithoutImage(
+    ITEM_OVERLAY_PLACEMENTS.ivory_fitted_tee.bodyPresets!.rectangle!
+  );
+  assert.deepEqual(layer.props.style, overlayPlacementStyle(expected));
+});
+
+test("OutfitPreview keeps Gray Apple on its specialized warp", async () => {
+  const layer = await renderItemLayer({
+    id: "gray_sweater", name: "Gray Sweater", category: "top",
+    image: "/images/catalog/tops/gray_sweater.png", fitIntent: "oversized",
+  }, "apple");
+  assert.equal(layer.props.children.type.name, "TopWarpLayer");
+  assert.equal(layer.props.children.props.config.cacheVersion, 6);
+});
+
+test("OutfitPreview keeps Green Apple on its specialized warp", async () => {
+  const layer = await renderItemLayer({
+    id: "forest_green_striped_oversized_long_sleeve", name: "Green Long Sleeve",
+    category: "top", fitIntent: "oversized",
+    image: "/images/catalog/tops/forest_green_striped_oversized_long_sleeve.png",
+  }, "apple");
+  assert.equal(layer.props.children.type.name, "TopWarpLayer");
+  assert.equal(layer.props.children.props.config.cacheVersion, 18);
+});
+
+test("OutfitPreview applies affine placement to the fitted tee on Apple", async () => {
+  const layer = await renderItemLayer({
+    ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "fitted",
+  }, "apple");
+  assert.equal(layer.props.children.type, "img");
+  assert.equal(layer.props.children.props.src, "/images/tops/ivory_fitted_tee.png");
+  assert.equal(layer.props.style.transform,
+    "translate(0.59296875%, 3.7838541666666656%) scale(0.8, 0.6862242562929062)");
+});
+
+test("OutfitPreview applies affine placement to baggy jeans on Apple", async () => {
+  const layer = await renderItemLayer({
+    ...baggyBlueJeans, name: "Baggy Dark Blue Jeans", category: "bottom", fitIntent: "relaxed",
+  }, "apple");
+  assert.equal(layer.props.children.props.src,
+    "/images/overlays/rectangle/bottoms/jeans_baggy_fall_blue.png");
+  assert.equal(layer.props.style.transform,
+    "translate(0%, 0.846354166666663%) scale(1.28, 1.0232876712328767)");
+});
+
+test("OutfitPreview applies affine placement to oversized outerwear on Apple", async () => {
+  const item = {
+    id: "oversized_chocolate_leather_jacket", name: "Chocolate Jacket",
+    category: "outerwear", fitIntent: "oversized",
+    image: "/images/catalog/outerwear/oversized_chocolate_leather_jacket.png",
+  };
+  const layer = await renderItemLayer(item, "apple");
+  assert.equal(layer.props.children.props.src,
+    "/images/outerwear/oversized_chocolate_leather_jacket_overlay.png");
+  assert.equal(layer.props.style.transform,
+    "translate(0.29296875%, -0.7161458333333343%) scale(1.131, 1.045675057208238)");
+});
+
+test("Apple shoes use their body-specific full-canvas Wear asset", async () => {
+  const item = {
+    id: "camel_short_shearling_boots", name: "Camel Short Shearling Boots",
+    category: "shoes", fitIntent: "regular",
+    image: "/images/catalog/shoes/camel_short_shearling_boots.png",
+  };
+  const layer = await renderItemLayer(item, "apple");
+  assert.equal(layer.props.children.type, "img");
+  assert.equal(layer.props.children.props.src,
+    "/images/shoes/camel_boots_apple_wear.png");
+  assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
+});
+
+test("Rectangle shoes retain their exact calibrated image placement", async () => {
+  const item = {
+    id: "black_wavy_sole_sneakers", name: "Black Wavy-Sole Sneakers",
+    category: "shoes", fitIntent: "regular",
+    image: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png",
+  };
+  const layer = await renderItemLayer(item, "rectangle");
+  assert.equal(layer.props.children.type, "img");
+  assert.equal(layer.props.children.props.src, "/images/shoes/black_wavy_sole_sneakers_worn.png");
+  assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
+});
+
+test("shoe assets resolve by preset while catalog thumbnails and other preset fallbacks stay unchanged", async () => {
+  const cases = [
+    {
+      id: "black_wavy_sole_sneakers",
+      image: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png",
+      apple: "/images/shoes/black_sneakers_apple_wear.png",
+      rectangle: "/images/shoes/black_wavy_sole_sneakers_worn.png",
+    },
+    {
+      id: "camel_short_shearling_boots",
+      image: "/images/catalog/shoes/camel_short_shearling_boots.png",
+      apple: "/images/shoes/camel_boots_apple_wear.png",
+      rectangle: "/images/shoes/camel_short_shearling_boots_overlay.png",
+    },
+  ];
+  for (const shoe of cases) {
+    assert.equal(resolveCatalogImagePath(shoe), shoe.image);
+    for (const preset of ["apple", "rectangle"] as const) {
+      const resolved = resolveOverlayPlacement(shoe, preset, fallback);
+      assert.equal(resolved.source, "manifest");
+      assert.equal(resolved.imagePath, shoe[preset]);
+      assert.deepEqual(resolved.placement.rect, { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 });
+      assert.equal(resolved.placement.translateXPct, 0);
+      assert.equal(resolved.placement.translateYPct, 0);
+      assert.equal(resolved.placement.scaleX, 1);
+      assert.equal(resolved.placement.scaleY, 1);
+      const layer = await renderItemLayer({ ...shoe, name: "Display name is not an asset key", category: "shoes", fitIntent: "regular" }, preset);
+      assert.equal(layer.props.children.type, "img");
+      assert.equal(layer.props.children.props.src, shoe[preset]);
+    }
+    for (const preset of ["pear", "hourglass"] as const) {
+      const resolved = resolveOverlayPlacement(shoe, preset, fallback);
+      assert.equal(resolved.source, "fallback");
+      assert.equal(resolved.imagePath, shoe.image);
+      assert.deepEqual(resolved.placement, fallback);
+    }
+  }
+});
+
+test("Apple foot occlusion is conditional and shares the avatar content box beneath shoes", async () => {
+  const OutfitPreview = await loadOutfitPreview();
+  const shoes = [
+    { id: "black_wavy_sole_sneakers", image: "/images/catalog/shoes/black_wavy_sole_sneakers_catalog.png", category: "shoes" as const },
+    { id: "camel_short_shearling_boots", image: "/images/catalog/shoes/camel_short_shearling_boots.png", category: "shoes" as const },
+  ];
+  for (const shoe of shoes) {
+    assert.equal(resolveAppleFootOcclusion("apple", shoe), "/images/shoes/apple_feet_occlusion.png");
+    for (const preset of ["rectangle", "pear", "hourglass"] as const) assert.equal(resolveAppleFootOcclusion(preset, shoe), null);
+    assert.equal(resolveAppleFootOcclusion("apple", { ...shoe, image: "/unmatched.png" }), null);
+    const preview = OutfitPreview({ avatarUrl: "blob:test-avatar", selectedBySlot: { shoes: shoe }, layerOrder: ["shoes"], bodyPreset: "apple" }) as any;
+    const [avatarLayer, shoeLayers] = preview.props.children.props.children;
+    const [avatar, patch] = avatarLayer.props.children;
+    assert.equal(patch.props.src, "/images/shoes/apple_feet_occlusion.png");
+    for (const key of ["width", "height", "objectFit", "border", "borderRadius"] as const) assert.equal(patch.props.style[key], avatar.props.style[key]);
+    assert.equal(patch.props.style.borderColor, "transparent");
+    assert.equal(patch.props.style.inset, 0);
+    assert.equal(avatarLayer.props.style.zIndex, 0);
+    assert.ok(shoeLayers[0].props.style.zIndex > avatarLayer.props.style.zIndex);
+    const withoutAvatar = OutfitPreview({ avatarUrl: "", selectedBySlot: { shoes: shoe }, layerOrder: ["shoes"], bodyPreset: "apple" }) as any;
+    assert.equal(withoutAvatar.props.children.props.children[0].props.children[1], null);
+  }
+  assert.equal(resolveAppleFootOcclusion("apple", undefined), null);
+  assert.equal(resolveAppleFootOcclusion("apple", { ...shoes[0], id: "unsupported" }), null);
+  const noShoes = OutfitPreview({ avatarUrl: "blob:test-avatar", selectedBySlot: {}, layerOrder: ["shoes"], bodyPreset: "apple" }) as any;
+  assert.equal(noShoes.props.children.props.children[0].props.children[1], null);
+});
+
+test("OutfitPreview affine fallback uses the original Rectangle placement", async () => {
+  const item = {
+    ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "invalid",
+  };
+  const layer = await renderItemLayer(item, "apple");
+  const original = placementWithoutImage(
+    ITEM_OVERLAY_PLACEMENTS.ivory_fitted_tee.bodyPresets!.rectangle!
+  );
+  assert.deepEqual(layer.props.style, overlayPlacementStyle(original));
+});
+
+test("OutfitPreview leaves Pear and Hourglass on their original fallback", async () => {
+  const item = { ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "fitted" };
+  for (const preset of ["pear", "hourglass"] as const) {
+    const layer = await renderItemLayer(item, preset);
+    assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
+    assert.equal(layer.props.children.props.src, item.image);
+  }
+});
+
+test("OutfitPreview affine rendering does not alter catalog image identity", async () => {
+  const item = { ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "fitted" };
+  await renderItemLayer(item, "apple");
+  assert.equal(item.image, "/images/catalog/tops/ivory_fitted_tee.png");
+});
+
+test("top-warp cache identity changes with only the avatar generation ID", async () => {
+  const { topWarpCacheKey } = await import(
+    "../../client/src/features/outfit/topWarpEngine.js"
+  );
+  const config = {
+    itemId: "gray_sweater",
+    destinationPreset: "apple" as const,
+    cacheVersion: 6,
+    triangles: [],
+  };
+  const placement = {
+    rect: { topPct: 0, leftPct: 0, widthPct: 100, heightPct: 100 },
+    translateXPct: 0,
+    translateYPct: 0,
+    scaleX: 1,
+    scaleY: 1,
+    transformOrigin: "center top" as const,
+    zIndex: 3,
+  };
+
+  assert.notEqual(
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, 34),
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, 36)
+  );
+  assert.notEqual(
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, null, "blob:avatar-one"),
+    topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, null, "blob:avatar-two")
+  );
 });
