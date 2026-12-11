@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getProfile } from '../api/client'
 
 export default function LoginPage() {
   const { signIn } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const navigationMessage =
+    typeof (location.state as { message?: unknown } | null)?.message === 'string'
+      ? (location.state as { message: string }).message
+      : ''
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -203,20 +208,16 @@ export default function LoginPage() {
                 marginBottom: '38px',
               }}
             >
-              <button
-                type="button"
+              <Link
+                to="/forgot-password"
                 style={{
-                  border: 'none',
-                  background: 'transparent',
-                  padding: 0,
                   color: '#1f1a17',
                   textDecoration: 'underline',
                   fontSize: '15px',
-                  cursor: 'pointer',
                 }}
               >
                 Forgot password?
-              </button>
+              </Link>
             </div>
 
             {errorMessage ? (
@@ -229,6 +230,12 @@ export default function LoginPage() {
                 }}
               >
                 {errorMessage}
+              </p>
+            ) : null}
+
+            {navigationMessage ? (
+              <p style={{ margin: '0 0 18px', color: '#356447', fontSize: '14px', fontWeight: 600 }} role="status">
+                {navigationMessage}
               </p>
             ) : null}
 
@@ -252,34 +259,9 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '18px',
-              margin: '56px 0 28px',
-              color: '#8a817c',
-              fontSize: '15px',
-            }}
-          >
-            <div style={{ flex: 1, height: '1px', background: '#ded2c8' }} />
-            or continue with
-            <div style={{ flex: 1, height: '1px', background: '#ded2c8' }} />
-          </div>
-
-          <button type="button" style={socialButtonStyle}>
-            <span style={{ fontSize: '28px', fontWeight: 800 }}>G</span>
-            Continue with Google
-          </button>
-
-          <button type="button" style={{ ...socialButtonStyle, marginTop: '16px' }}>
-            <span style={{ fontSize: '30px' }}></span>
-            Continue with Apple
-          </button>
-
           <p
             style={{
-              margin: '52px auto 0',
+              margin: '40px auto 0',
               maxWidth: '360px',
               textAlign: 'center',
               color: '#6f625a',
@@ -321,20 +303,4 @@ const inputStyle: React.CSSProperties = {
   fontSize: '16px',
   outline: 'none',
   boxSizing: 'border-box',
-}
-
-const socialButtonStyle: React.CSSProperties = {
-  width: '100%',
-  height: '64px',
-  borderRadius: '12px',
-  border: '1px solid #d8c8ba',
-  background: '#fffdf9',
-  color: '#1f1a17',
-  fontSize: '18px',
-  fontWeight: 500,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: '18px',
-  cursor: 'pointer',
 }

@@ -23,6 +23,7 @@ import {
 } from "../features/outfit/savedOutfits";
 import {
   createLatestRequestGuard,
+  normalizeFitIntent,
   reconcileSelectedItems,
   STYLE_TABS,
   styleForTab,
@@ -34,6 +35,10 @@ import OutfitPreview from "../features/outfit/components/OutfitPreview";
 import SavedLooksLibrary from "../features/outfit/components/SavedLooksLibrary";
 import "../styles/index.css";
 import type { BodyPreset } from "../config/bodyPresets";
+import {
+  isItemReadyForPreset,
+  resolveCatalogImagePath,
+} from "../config/overlayPlacements";
 
 function operationError(error: unknown, fallback: string) {
   if (error instanceof Error && (
@@ -44,17 +49,27 @@ function operationError(error: unknown, fallback: string) {
 }
 
 export default function App() {
+  const { signOut, user } = useAuth();
 
-const { signOut, user } = useAuth()
-const navigate = useNavigate()
-const currentUserId = user?.id;
+  if (!user?.id) {
+    return <div>Loading user...</div>;
+  }
 
-if (!currentUserId) {
-  return <div>Loading user...</div>;
+  return <StylifyAppContent currentUserId={user.id} signOut={signOut} />;
 }
+
+function StylifyAppContent({
+  currentUserId,
+  signOut,
+}: {
+  currentUserId: string;
+  signOut: () => Promise<void>;
+}) {
+  const navigate = useNavigate();
 
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarGenerationId, setAvatarGenerationId] = useState<number | null>(null);
   const [activeStyleTab, setActiveStyleTab] = useState<StyleTab>("All");
   const [displayName, setDisplayName] = useState("");
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -161,6 +176,8 @@ if (!currentUserId) {
   async function loadLatestAvatar() {
     if (!currentUserId) return;
 
+    setAvatarGenerationId(null);
+
     try {
       const latest = await getLatestAvatarGeneration(currentUserId);
 
@@ -173,6 +190,7 @@ if (!currentUserId) {
           return;
         }
         avatarObjectUrl = objectUrl;
+        setAvatarGenerationId(latest.id);
         setAvatarUrl(objectUrl);
       }
     } catch (err) {
@@ -202,7 +220,7 @@ if (!currentUserId) {
 
     getOutfitSimple({
       style: styleForTab(activeStyleTab),
-      limit: 7,
+      limit: 12,
       signal: controller.signal,
     })
       .then((data: any) => {
@@ -216,7 +234,8 @@ if (!currentUserId) {
 
         const flat: Item[] = buckets.flatMap((b) =>
           (data?.[b] ?? []).map((it: any) => {
-            const image = it.image ?? it.image_url;
+            const rawImage = it.image ?? it.image_url;
+            const image = resolveCatalogImagePath({ id: String(it.id), image: rawImage });
             const category = normalizeCategory(it.category, b) as Slot;
 
             const style_tags = asStringArray(
@@ -231,13 +250,17 @@ if (!currentUserId) {
               name: it.name,
               image,
               category,
+              fitIntent: normalizeFitIntent(it.fitIntent),
               style_tags,
               seasons,
             } as Item;
           })
         );
 
-        const dedup = uniqueBy(flat, (i) => `${i.category}__${i.image}`);
+        const readyItems = flat.filter((item) =>
+          isItemReadyForPreset(item, "rectangle")
+        );
+        const dedup = uniqueBy(readyItems, (i) => `${i.category}__${i.image}`);
         setAllItems(dedup);
         setSelectedBySlot((selected) => reconcileSelectedItems(selected, dedup));
       })
@@ -645,8 +668,9 @@ if (!currentUserId) {
               >
                 <OutfitPreview
                   avatarUrl={previewAvatarUrl}
+                  avatarGenerationId={avatarGenerationId}
                   selectedBySlot={selectedBySlot}
-                  layerOrder={["bottom", "top", "outerwear"]}
+                  layerOrder={["shoes", "bottom", "top", "outerwear"]}
                   width={520}
                   height={780}
                   bodyPreset={bodyPreset}

@@ -31,6 +31,8 @@ function canonicalItem(row: any) {
     name: row.item_name,
     category: row.item_category,
     image: row.item_image,
+    fitIntent: row.item_fit_intent,
+    universal_fit: row.item_universal_fit,
     style_tags: row.item_style_tags,
     z_index: row.item_z_index,
   };
@@ -59,7 +61,8 @@ const SELECT_SAVED_OUTFITS = `
 SELECT so.id, so.created_at, soi.slot, soi.item_id,
        i.id AS canonical_item_id, i.name AS item_name,
        i.category AS item_category, i.image AS item_image,
-       i.style_tags AS item_style_tags, i.z_index AS item_z_index
+       i.style_tags AS item_style_tags, i.z_index AS item_z_index,
+       i.fit_intent AS item_fit_intent, COALESCE(i.universal_fit, false) AS item_universal_fit
 FROM saved_outfits so
 LEFT JOIN saved_outfit_items soi ON soi.saved_outfit_id = so.id
 LEFT JOIN items i ON i.id = soi.item_id`;
@@ -78,7 +81,8 @@ export async function saveOutfit(
     await client.query("BEGIN");
     const itemIds = items.map((item) => item.itemId);
     const catalogResult = await client.query(
-      `SELECT id, name, category, image, style_tags, z_index
+      `SELECT id, name, category, image, style_tags, z_index,
+              fit_intent AS "fitIntent", COALESCE(universal_fit, false) AS universal_fit
        FROM items
        WHERE id = ANY($1::text[])`,
       [itemIds]

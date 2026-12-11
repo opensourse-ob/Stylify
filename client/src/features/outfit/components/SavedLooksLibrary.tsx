@@ -130,7 +130,7 @@ export default function SavedLooksLibrary({
                 <OutfitPreview
                   avatarUrl={avatarUrl}
                   selectedBySlot={preview.selected}
-                  layerOrder={["bottom", "top", "outerwear"]}
+                  layerOrder={["shoes", "bottom", "top", "outerwear"]}
                   width={420}
                   height={630}
                   bodyPreset={bodyPreset}

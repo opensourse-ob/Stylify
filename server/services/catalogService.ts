@@ -4,7 +4,8 @@ export const CATALOG_STYLES = ["all", "casual", "sport", "classic"] as const;
 export type CatalogStyle = (typeof CATALOG_STYLES)[number];
 
 export const CATALOG_SQL = `
-SELECT i.id, i.name, i.category, i.image, i.style_tags, i.z_index
+SELECT i.id, i.name, i.category, i.image, i.style_tags, i.z_index,
+       i.fit_intent AS "fitIntent"
 FROM items i
 WHERE i.category = $1
   AND (
@@ -35,10 +36,10 @@ export function createGetOutfit(query: Query) {
       return res.status(400).json({ error: "Unsupported catalog style" });
     }
 
-    const requestedLimit = Number(req.query.limit ?? 7);
+    const requestedLimit = Number(req.query.limit ?? 12);
     const limitPerCategory = Number.isInteger(requestedLimit)
       ? Math.min(Math.max(requestedLimit, 1), 12)
-      : 7;
+      : 12;
     const categories = ["tops", "bottoms", "outerwear", "shoes"];
 
     try {
