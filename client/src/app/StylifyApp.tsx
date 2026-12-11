@@ -350,20 +350,13 @@ function StylifyAppContent({
     try {
       const saved = await getSavedOutfit(outfitId);
       const reopened = reopenSavedOutfit(saved);
-      const readySelected = Object.fromEntries(
-        Object.entries(reopened.selected).filter(([, item]) =>
-          isItemReadyForPreset(item, "rectangle")
-        )
-      ) as SelectedBySlot;
-      const omittedLegacyItem = Object.keys(readySelected).length <
-        Object.keys(reopened.selected).length;
       catalogAbortController.current?.abort();
       catalogAbortController.current = null;
       catalogRequestGuard.current.begin();
       setCatalogLoading(false);
-      setSelectedBySlot(readySelected);
+      setSelectedBySlot(reopened.selected);
       showToast(
-        reopened.unavailableSlots.length > 0 || omittedLegacyItem
+        reopened.unavailableSlots.length > 0
           ? "Some saved items are no longer available. The remaining items were opened."
           : "Saved look opened."
       );

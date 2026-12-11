@@ -5,6 +5,8 @@ import type { FitIntent } from "./types.js";
 
 export type AdaptiveAffineCategory = "tops" | "bottoms" | "outerwear";
 
+type AffineLandmarks = Pick<BodyLandmarkProfile, "canvas" | "neckCenter" | "shoulder" | "waist" | "hips" | "ankle">;
+
 export type AdaptiveAffinePlacementResult =
   | { status: "identity" | "accepted"; placement: OverlayPlacement; reason: string }
   | { status: "fallback"; reason: string };
@@ -15,8 +17,8 @@ export type AdaptiveAffinePlacementInput = Readonly<{
   fitIntent: FitIntent;
   sourceBodyPreset: BodyPreset;
   destinationBodyPreset: BodyPreset;
-  sourceLandmarks: BodyLandmarkProfile;
-  destinationLandmarks: BodyLandmarkProfile;
+  sourceLandmarks: AffineLandmarks;
+  destinationLandmarks: AffineLandmarks;
 }>;
 
 // Ease affects width only: garment length remains governed by body landmarks.
@@ -45,7 +47,7 @@ const center = (left: CanvasPoint, right: CanvasPoint): CanvasPoint => ({
 const distanceX = (left: CanvasPoint, right: CanvasPoint) => Math.abs(right.x - left.x);
 const finitePoint = (value: CanvasPoint) => Number.isFinite(value.x) && Number.isFinite(value.y);
 
-function measurements(category: string, profile: BodyLandmarkProfile) {
+function measurements(category: string, profile: AffineLandmarks) {
   if (category === "tops" || category === "outerwear") {
     return {
       anchor: profile.neckCenter,
@@ -83,7 +85,8 @@ export function calculateAdaptiveAffinePlacement(
   if (input.sourceBodyPreset === "rectangle" && input.destinationBodyPreset === "rectangle") {
     return { status: "identity", placement: input.calibratedPlacement, reason: "same_body_preset" };
   }
-  if (input.sourceBodyPreset !== "rectangle" || input.destinationBodyPreset !== "apple") {
+  if (input.sourceBodyPreset !== "rectangle"
+    || (input.destinationBodyPreset !== "apple" && input.destinationBodyPreset !== "pear")) {
     return { status: "fallback", reason: "unsupported_body_pair" };
   }
 

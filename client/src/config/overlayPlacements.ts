@@ -1,4 +1,5 @@
 import type { BodyPreset } from "./bodyPresets.js";
+import { bodyLandmarkProfiles } from "./bodyLandmarkProfiles.js";
 
 export type OverlayPlacement = {
   rect: {
@@ -64,21 +65,7 @@ export const ITEM_OVERLAY_PLACEMENTS: Record<string, OverlayPlacementConfig> = {
     catalogImagePath: "/images/catalog/shoes/camel_short_shearling_boots.png",
     bodyPresets: {
       apple: fullCanvasShoeOverlay("/images/shoes/camel_boots_apple_wear.png"),
-      rectangle: {
-        overlayImagePath: "/images/shoes/camel_short_shearling_boots_overlay.png",
-        rect: {
-          topPct: 0,
-          leftPct: 0,
-          widthPct: 100,
-          heightPct: 100,
-        },
-        translateXPct: 0,
-        translateYPct: 0,
-        scaleX: 1,
-        scaleY: 1,
-        transformOrigin: "center top",
-        zIndex: 1,
-      },
+      rectangle: fullCanvasShoeOverlay("/images/shoes/camel_short_shearling_boots_overlay.png"),
     },
   },
   forest_green_striped_oversized_long_sleeve: {
@@ -322,6 +309,22 @@ export function resolveOverlayPlacement(
     imagePath: overlayImagePath ?? item.image,
     source: "manifest" as const,
   };
+}
+
+export function resolvePearShoePlacement(item: OverlayItemIdentity, fallback: OverlayPlacement) {
+  const config = ITEM_OVERLAY_PLACEMENTS[item.id];
+  if (config && matchesCatalogIdentity(item, config)) {
+    const wear = [config.bodyPresets?.pear, config.bodyPresets?.rectangle, config.base]
+      .find((candidate) => candidate?.overlayImagePath);
+    if (wear?.overlayImagePath) {
+      const { overlayImagePath, ...placement } = wear;
+      const { canvas, ankle, floorBaseline } = bodyLandmarkProfiles.pear;
+      // Keep the source placement until Wear-space ankle and sole anchors are calibrated.
+      return { placement, imagePath: overlayImagePath, source: "manifest" as const,
+        reference: { canvas, ankle, floorBaseline } };
+    }
+  }
+  return resolveOverlayPlacement(item, "pear", fallback);
 }
 
 export function resolveOverlayZIndex(
