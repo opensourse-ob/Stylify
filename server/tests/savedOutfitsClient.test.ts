@@ -14,10 +14,11 @@ import {
 import type { Item, SelectedBySlot } from "../../client/src/features/outfit/types";
 
 const top: Item = {
-  id: "catalog-top-1",
-  name: "Ivory Top",
+  id: "ivory_fitted_tee",
+  name: "White T-Shirt",
   category: "top",
-  image: "/images/top.png",
+  fitIntent: "regular",
+  image: "/images/catalog/tops/ivory_fitted_tee.png",
 };
 
 function savedOutfit(items: SavedOutfit["items"]): SavedOutfit {
@@ -31,7 +32,7 @@ function savedOutfit(items: SavedOutfit["items"]): SavedOutfit {
 test("clothing Item IDs are strings and save serialization includes only slot and itemId", () => {
   assert.equal(typeof top.id, "string");
   assert.deepEqual(buildSaveOutfitPayload({ top }), {
-    items: [{ slot: "top", itemId: "catalog-top-1" }],
+    items: [{ slot: "top", itemId: "ivory_fitted_tee" }],
   });
 });
 
@@ -43,12 +44,12 @@ test("reopening normalizes canonical categories and reports unavailable slots", 
   const result = reopenSavedOutfit(savedOutfit([
     {
       slot: "top",
-      itemId: "catalog-top-1",
+      itemId: "ivory_fitted_tee",
       item: {
-        id: "catalog-top-1",
-        name: "Ivory Top",
+        id: "ivory_fitted_tee",
+        name: "White T-Shirt",
         category: "tops",
-        image: "/images/top.png",
+        image: "/images/catalog/tops/ivory_fitted_tee.png",
       },
     },
     { slot: "shoes", itemId: null, item: null },

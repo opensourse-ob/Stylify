@@ -293,7 +293,12 @@ export function resolveOverlayPlacement(
   item: OverlayItemIdentity,
   bodyPreset: BodyPreset,
   fallback: OverlayPlacement
-) {
+): {
+  placement: OverlayPlacement;
+  imagePath: string;
+  source: "manifest" | "fallback";
+  reference?: Pick<typeof bodyLandmarkProfiles.pear, "canvas" | "ankle" | "floorBaseline">;
+} {
   const configured = ITEM_OVERLAY_PLACEMENTS[item.id];
   if (!configured || !matchesCatalogIdentity(item, configured)) {
     return { placement: fallback, imagePath: item.image, source: "fallback" as const };

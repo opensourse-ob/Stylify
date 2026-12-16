@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -14,6 +14,8 @@ import {
   resolveOverlayZIndex,
   type OverlayPlacement,
 } from "../../client/src/config/overlayPlacements";
+import { demoCatalog } from "../../client/src/demo/catalog";
+
 const requireFromClient = createRequire(resolve(process.cwd(), "../client/package.json"));
 (globalThis as any).React = requireFromClient("react");
 
@@ -292,7 +294,7 @@ test("OutfitPreview omits an empty avatar image without removing its stable laye
 
   const canvas = preview.props.children;
   const [avatarLayer, clothingLayers] = canvas.props.children;
-  assert.equal(avatarLayer.props.children, null);
+  assert.deepEqual(avatarLayer.props.children, [null, null]);
   assert.equal(clothingLayers.length, 1);
   assert.equal(canvas.props.style.aspectRatio, "360 / 640");
 });
@@ -308,8 +310,8 @@ test("OutfitPreview renders the avatar image when a URL is available", async () 
 
   const canvas = preview.props.children;
   const [avatarLayer] = canvas.props.children;
-  assert.equal(avatarLayer.props.children.type, "img");
-  assert.equal(avatarLayer.props.children.props.src, "blob:test-avatar");
+  assert.equal(avatarLayer.props.children[0].type, "img");
+  assert.equal(avatarLayer.props.children[0].props.src, "blob:test-avatar");
 });
 
 test("OutfitPreview preserves the exact Rectangle manifest placement", async () => {
@@ -476,13 +478,22 @@ test("OutfitPreview affine fallback uses the original Rectangle placement", asyn
   assert.deepEqual(layer.props.style, overlayPlacementStyle(original));
 });
 
-test("OutfitPreview leaves Pear and Hourglass on their original fallback", async () => {
+test("OutfitPreview routes Pear through the clothing transition and keeps Hourglass on its fallback", async () => {
   const item = { ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "fitted" };
-  for (const preset of ["pear", "hourglass"] as const) {
-    const layer = await renderItemLayer(item, preset);
-    assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
-    assert.equal(layer.props.children.props.src, item.image);
-  }
+  const OutfitPreview = await loadOutfitPreview();
+  const preview = OutfitPreview({
+    avatarUrl: "blob:test-avatar",
+    selectedBySlot: { top: item },
+    layerOrder: ["top"],
+    bodyPreset: "pear",
+  }) as any;
+  const transition = preview.props.children.props.children[1];
+  assert.equal(transition.type.name, "PearClothingTransition");
+  assert.equal(transition.props.selectedBySlot.top, item);
+
+  const hourglassLayer = await renderItemLayer(item, "hourglass");
+  assert.equal(hourglassLayer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
+  assert.equal(hourglassLayer.props.children.props.src, item.image);
 });
 
 test("OutfitPreview affine rendering does not alter catalog image identity", async () => {
@@ -519,4 +530,20 @@ test("top-warp cache identity changes with only the avatar generation ID", async
     topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, null, "blob:avatar-one"),
     topWarpCacheKey(config, "/images/tops/gray_sweater.png", placement, null, "blob:avatar-two")
   );
+});
+
+test("guest catalog uses shipped thumbnails and Rectangle Wear layers", async () => {
+  assert.equal(demoCatalog.length, 10);
+  assert.deepEqual(new Set(demoCatalog.map(item => item.category)), new Set(["top", "bottom", "outerwear", "shoes"]));
+  const publicDirectory = resolve(process.cwd(), "../client/public");
+  assert.ok(existsSync(resolve(publicDirectory, "rectangle_type.png")));
+  for (const item of demoCatalog) {
+    const placement = resolveOverlayPlacement(item, "rectangle", fallback);
+    assert.equal(placement.source, "manifest", item.id);
+    assert.notEqual(placement.imagePath, item.image, item.id);
+    assert.ok(existsSync(resolve(publicDirectory, `.${item.image}`)), item.image);
+    assert.ok(existsSync(resolve(publicDirectory, `.${placement.imagePath}`)), placement.imagePath);
+    const layer = await renderItemLayer(item, "rectangle");
+    assert.equal(layer.props.children.props.src, placement.imagePath, item.id);
+  }
 });

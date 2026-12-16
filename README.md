@@ -78,6 +78,10 @@ The API defaults to `http://localhost:3000` and exposes `/health`. Vite normally
 
 Deployment URL pending.
 
+The guest walkthrough uses a curated snapshot of the Stylify catalog and the same outfit renderer as the signed-in app. It opens without an account, uses the existing [Rectangle mannequin](client/public/rectangle_type.png), and keeps selections for the current visit. The mannequin illustrates the fitting workflow and can differ from personalized avatar placement. Photo uploads, avatar generation, and Saved Looks belong to the signed-in app.
+
+Run `npm run dev` from `client/` and open `http://localhost:5173/demo.html` for local review. `npm run build:demo` builds only the guest entry point. The Netlify configuration serves that entry point at the site root without an API or Supabase configuration.
+
 Real application captures pending. See the [screenshot checklist](docs/images/README.md) for capture filenames and privacy guidance.
 
 1. **Main outfit preview** — A full outfit on the avatar, showing how garment layers compose.
