@@ -1,0 +1,26 @@
+:root { font-family: system-ui, sans-serif; color: #282b24; background: #f7f5ee; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1160px; margin: auto; padding: 0 24px 48px; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; border-bottom: 1px solid #d8d6cb; margin-bottom: 24px; }
+a { color: #354735; text-underline-offset: 4px; }
+.brand { font-family: Georgia, serif; font-size: 32px; text-decoration: none; }
+.layout { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: clamp(22px, 5vw, 68px); align-items: start; }
+.preview { min-height: 260px; background: #eeeae0; border-radius: 18px; text-align: center; }
+h1 { font: clamp(36px, 6vw, 64px)/1 Georgia, serif; margin: 10px 0 14px; }
+h2 { font-size: 17px; }
+p { line-height: 1.55; }
+.categories { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 14px; }
+button { cursor: pointer; font: inherit; }
+.categories button, .worn button { border: 1px solid #9caa98; border-radius: 999px; padding: 7px 13px; color: #273b2b; background: #fffdf6; }
+.categories button[aria-pressed="true"] { background: #354735; color: white; border-color: #354735; }
+button:focus-visible, a:focus-visible { outline: 2px solid #33624d; outline-offset: 4px; }
+.items { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
+.worn { border-top: 1px solid #d8d6cb; margin-top: 24px; }
+.worn ul { list-style: none; padding: 0; }
+.worn li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0; }
+@media (max-width: 650px) {
+  main { padding-inline: 14px; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .preview { width: min(100%, 430px); justify-self: center; }
+}

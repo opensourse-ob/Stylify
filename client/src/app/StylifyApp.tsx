@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 
 import type { Item, Slot, SelectedBySlot } from "../features/outfit/types";
+import { resolveCatalogDisplayName } from "../features/outfit/catalogDisplayNames";
 import {
   buildSaveOutfitPayload,
   prependSavedOutfit,
@@ -247,7 +248,7 @@ function StylifyAppContent({
 
             return {
               id: it.id,
-              name: it.name,
+              name: resolveCatalogDisplayName(it),
               image,
               category,
               fitIntent: normalizeFitIntent(it.fitIntent),

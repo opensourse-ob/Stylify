@@ -250,7 +250,7 @@ const rect =
       ? resolvePearShoePlacement(item, fallbackPlacement)
       : resolveOverlayPlacement(item, bodyPreset, fallbackPlacement);
     let { placement, imagePath, source } = resolvedPlacement;
-    const pearShoeReference = "reference" in resolvedPlacement ? resolvedPlacement.reference : undefined;
+    const pearShoeReference = resolvedPlacement.reference;
     const topWarpConfig = resolveTopWarpConfig(item.id, bodyPreset);
     const usePearAffine = bodyPreset === "pear" && item.category !== "shoes";
     const usePearTeeAdjustments = usePearAffine

@@ -1,6 +1,7 @@
 import type { FitIntent, Item, SelectedBySlot, Slot } from "./types.js";
 import { isItemReadyForPreset, resolveCatalogImagePath } from "../../config/overlayPlacements.js";
 import { normalizeFitIntent } from "./catalogState.js";
+import { resolveCatalogDisplayName } from "./catalogDisplayNames.js";
 
 export type SavedOutfitCanonicalItem = {
   id: string;
@@ -65,7 +66,7 @@ export function reopenSavedOutfit(outfit: SavedOutfit) {
     }
     const item: Item = {
       id: saved.item.id,
-      name: saved.item.name,
+      name: resolveCatalogDisplayName(saved.item),
       category: slot,
       image: resolveCatalogImagePath({ id: saved.item.id, image: saved.item.image }),
       fitIntent: normalizeFitIntent(saved.item.fitIntent),

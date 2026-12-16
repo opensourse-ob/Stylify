@@ -1,0 +1,9 @@
+[build]
+  base = "client"
+  command = "npm run build:demo"
+  publish = "dist"
+
+[[redirects]]
+  from = "/"
+  to = "/demo.html"
+  status = 200
