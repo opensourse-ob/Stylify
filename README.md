@@ -2,12 +2,17 @@
 
 A portfolio project for previewing outfits on a personalized avatar. Stylify combines photo-based avatar generation with calibrated 2D clothing overlays. The fitting room lets users mix tops, outerwear, bottoms, and shoes, then save and reopen outfits.
 
-## MVP features
+## Try the guest demo
 
-- Sign up, sign in, recover an account, and create an avatar from a reference photo.
-- Browse a curated catalog and try on compatible garments.
-- Preview and save outfits with consistent catalog fit intent.
-- Keep the current Pear outfit visible while the next outfit loads.
+Public link pending deployment. The guest demo lets you switch garment categories, try on ten curated items, remove individual garments, and reset the outfit. It uses Stylify’s existing renderer and the repository’s [Rectangle mannequin](client/public/rectangle_type.png). Selections last for the current visit.
+
+For local review, run `npm ci` and `npm run dev` from `client/`, then open [localhost:5173/demo.html](http://localhost:5173/demo.html). `npm run build:demo` builds the standalone guest entry. [Netlify configuration](netlify.toml) serves it at the site root without an API or Supabase configuration.
+
+## Personalized avatar walkthrough
+
+Recording pending. The signed-in app runs locally with its API and Supabase setup. It supports account access, photo-based avatar generation, a wider catalog, and Saved Looks. The guest deployment includes the fitting room with a sample mannequin. Photo uploads, account access, personalized generation, and Saved Looks are outside its scope.
+
+The experimental canonical-body compositor and skin matching are tracked separately in [draft PR #19](https://github.com/opensourse-ob/Stylify/pull/19). That work requires macOS Vision and a private template and mask registry. Pear and Apple have local replay evidence. Rectangle skin matching still needs its exact approved template and a reviewed skin mask.
 
 ## Body presets and fitting
 
@@ -72,22 +77,8 @@ The API defaults to `http://localhost:3000` and exposes `/health`. Vite normally
 - The wardrobe is curated. Adding a garment requires a compatible Wear asset and calibrated source placement.
 - Fit depends on how closely the generated avatar matches the canonical pose, crop, and body proportions.
 - This is 2D visualization. It does not predict clothing size, fabric drape, or physical fit.
-- Reference photos and generated avatar images are stored on the server filesystem. A hosted demo needs persistent storage and must keep those images behind authenticated routes.
+- Reference photos and generated avatar images are stored on the server filesystem. Hosting the signed-in app would require persistent storage and authenticated image access.
 
-## Screenshots / Demo walkthrough
+## Screenshots
 
-Deployment URL pending.
-
-The guest walkthrough uses a curated snapshot of the Stylify catalog and the same outfit renderer as the signed-in app. It opens without an account, uses the existing [Rectangle mannequin](client/public/rectangle_type.png), and keeps selections for the current visit. The mannequin illustrates the fitting workflow and can differ from personalized avatar placement. Photo uploads, avatar generation, and Saved Looks belong to the signed-in app.
-
-Run `npm run dev` from `client/` and open `http://localhost:5173/demo.html` for local review. `npm run build:demo` builds only the guest entry point. The Netlify configuration serves that entry point at the site root without an API or Supabase configuration.
-
-Real application captures pending. See the [screenshot checklist](docs/images/README.md) for capture filenames and privacy guidance.
-
-1. **Main outfit preview** — A full outfit on the avatar, showing how garment layers compose.
-2. **Catalog and avatar** — Product thumbnails beside the avatar, with a garment shown in Wear preview.
-3. **Pear outfit fitting** — A complete Pear look showing where the top and bottoms sit on the avatar.
-4. **Shoes** — A close-up of a supported pair positioned on the avatar.
-5. **Saved Looks** — A saved outfit in the library, ready to reopen in the fitting room.
-6. **Authentication and avatar generation** — The sign-in and avatar setup flow using demo-safe imagery.
-
+Captures pending. See the [screenshot checklist](docs/images/README.md) for the guest try-on, personalized fitting, shoes, and Saved Looks views. Use only demo-safe imagery in portfolio captures.
