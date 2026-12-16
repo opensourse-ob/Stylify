@@ -1,3 +1,4 @@
+import type { GenerationDiagnostics } from "./avatarGenerationDiagnostics";
 import db, { pool } from "../db/connect";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -5,6 +6,7 @@ import sharp from "sharp";
 import { toFile } from "openai/uploads";
 import openai from "../lib/openai";
 import { getLatestReadyAvatarGeneration } from "./latestAvatarGeneration";
+import { prepareCanonicalHeadComposite } from "./rectangleHeadComposite";
 
 import type {
   AvatarGeneration,
@@ -15,7 +17,7 @@ import type {
 type BodyType = "rectangle" | "pear" | "hourglass" | "apple";
 
 export const OPENAI_IMAGE_MODEL =
-  process.env.OPENAI_IMAGE_MODEL || "gpt-image-1.5";
+  process.env.OPENAI_IMAGE_MODEL || "gpt-image-2";
 
 function getBodyDescription(bodyType: BodyType) {
   switch (bodyType) {
@@ -177,11 +179,14 @@ export async function generateAvatarFromPhoto({
   generationId,
   sourceImagePath,
   bodyType,
+  diagnostics,
 }: {
   generationId: number;
   sourceImagePath: string;
   bodyType: BodyType;
+  diagnostics?: GenerationDiagnostics;
 }): Promise<{ imageUrl: string; outputPath: string; skinToneHex: string | null }> {
+  diagnostics?.stage("reference_image_preparing");
   const publicDir = path.resolve(process.cwd(), "public");
   const outputDir = path.join(publicDir, "generated-avatars");
 
@@ -202,6 +207,21 @@ export async function generateAvatarFromPhoto({
     type: "image/png",
   });
 
+  if (process.env.NODE_ENV !== "production" && (
+    (bodyType === "rectangle" && process.env.STYLIFY_ENABLE_RECTANGLE_HEAD_COMPOSITE === "true")
+    || (bodyType === "apple" && process.env.STYLIFY_ENABLE_APPLE_HEAD_COMPOSITE === "true")
+    || (bodyType === "pear" && process.env.STYLIFY_ENABLE_PEAR_HEAD_COMPOSITE === "true")
+  )) {
+    const composite = await prepareCanonicalHeadComposite(bodyType, openai, OPENAI_IMAGE_MODEL, photoFile, diagnostics);
+    const outputFileName = `avatar-${generationId}.png`;
+    const outputPath = path.join(outputDir, outputFileName);
+    diagnostics?.stage("png_persisting");
+    await fs.writeFile(outputPath, composite, { flag: "wx" });
+    diagnostics?.stage("png_persisted");
+    return { imageUrl: `/generated-avatars/${outputFileName}`, outputPath, skinToneHex: null };
+  }
+
+  diagnostics?.stage("openai_request_started");
   const result = await openai.images.edit({
   model: OPENAI_IMAGE_MODEL,
   image: photoFile,
@@ -209,9 +229,10 @@ export async function generateAvatarFromPhoto({
   size: "1024x1536",
   quality: "high",
   output_format: "png",
-  input_fidelity: "high",
 });
 
+  diagnostics?.stage("openai_response_received");
+  diagnostics?.stage("image_decoding");
   const b64 = result.data?.[0]?.b64_json;
 
   if (!b64) {
@@ -220,9 +241,11 @@ export async function generateAvatarFromPhoto({
 
   const generatedBuffer = Buffer.from(b64, "base64");
 
+  diagnostics?.stage("image_decoded");
   const outputFileName = `avatar-${generationId}.png`;
   const outputPath = path.join(outputDir, outputFileName);
 
+  diagnostics?.stage("png_persisting");
   await sharp(generatedBuffer)
     .resize(1024, 1536, {
       fit: "contain",
@@ -231,6 +254,7 @@ export async function generateAvatarFromPhoto({
     .png()
     .toFile(outputPath);
 
+  diagnostics?.stage("png_persisted");
   return {
     imageUrl: `/generated-avatars/${outputFileName}`,
     outputPath,
