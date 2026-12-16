@@ -42,3 +42,9 @@ Enable Pear separately with `STYLIFY_ENABLE_PEAR_HEAD_COMPOSITE=true`. The Pear 
 All three presets use local macOS Vision through Swift and require one detectable face within the supported framing. Alignment is translation only. Each preset’s extraction geometry still limits hair coverage, and the dark-strand allowance can miss fine or light strands. Tone changes or a slight join may remain.
 
 The in-app composite flags are ignored in production mode. A local quota override requires development mode, an explicit loopback host of `127.0.0.1`, and a matching authenticated account. Keep the flags, registry path, and bypass account identifier in local runtime configuration.
+
+## Optional canonical body skin matching
+
+In the in-app composite registry, add a `skinMask` object next to `template` and `mask` for each reviewed template. Use the same private `path` and `sha256` fields. The skin mask is a native-size grayscale PNG. White selects body skin, black protects everything else, and intermediate values feather the correction. Review the mask on the exact checksum-pinned body before enabling it. Apple and Pear have been replayed locally. Rectangle still needs its approved body and a reviewed skin mask.
+
+The compositor samples both cheeks on the raw donor and protected skin on the canonical neck. It applies a bounded Lab offset to the masked body before blending the head. The original composite path is used when the skin mask is absent, invalid, or sampling is unreliable. The server logs only a preset and status for this step. The mask does not affect the OpenAI request. Keep all registry files and images outside the repository. This path still requires macOS Vision and is disabled in production.

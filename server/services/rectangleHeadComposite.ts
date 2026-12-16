@@ -7,6 +7,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { toFile } from "openai/uploads";
 import type OpenAI from "openai";
+import { matchAvatarSkin, readSkinMask, type FacePoint, type FaceSamples } from "./avatarSkinColor";
 import type { GenerationDiagnostics } from "./avatarGenerationDiagnostics";
 
 const width = 1024;
@@ -20,6 +21,7 @@ const configurations = {
     maskShiftRight: 4,
     maskLift: 21,
     chinTarget: [513, 247],
+    neckSamples: [[495, 265], [523, 268], [510, 282]],
     requestPolygon: `${rectangleCrown} 610,245 553,249 547,276 477,276 471,249 414,245 ${rectangleLeft}`,
     extractionPolygon: `${rectangleCrown} 610,260 588,280 570,284 550,280 540,277 518,279 496,279 474,275 454,281 440,284 421,280 414,260 ${rectangleLeft}`,
     hairPolygons: null,
@@ -34,6 +36,7 @@ const configurations = {
     maskShiftRight: 0,
     maskLift: 0,
     chinTarget: [519, 255],
+    neckSamples: [[500, 274], [535, 277], [520, 291]],
     requestPolygon: "374,8 668,8 668,158 650,220 615,250 567,257 551,268 487,268 468,256 424,267 393,255 379,204",
     extractionPolygon: "374,8 668,8 668,158 650,220 624,265 604,281 569,282 558,269 550,263 519,265 486,263 472,275 455,283 427,279 410,268 379,204",
     // The bob crosses the diagonal backdrop edge and slightly overlaps the
@@ -50,6 +53,7 @@ const configurations = {
   pear: {
     templateSha256: "054626537d2bc0eac1d47e62dc2ea67bf3263fae84dc08491c0ec4b68a724256",
     chinTarget: [514, 246],
+    neckSamples: [[495, 265], [523, 268], [510, 282]],
     requestPolygon: "357,8 681,8 681,196 662,245 637,273 569,273 545,255 483,255 453,272 389,275 361,249",
     hairPolygons: null,
     crownEnd: 180,
@@ -74,7 +78,8 @@ const unit = (value: number) => Math.max(0, Math.min(1, value));
 
 async function detectDonorGeometry(donor: Buffer, [targetX, targetY]: readonly [number, number]) {
   const directory = await fs.mkdtemp(path.join(tmpdir(), "stylify-face-contour-"));
-  let points: [number, number][];
+  let points: FacePoint[];
+  let faceSamples: FaceSamples | null = null;
   try {
     const imagePath = path.join(directory, "donor.png");
     await fs.writeFile(imagePath, donor, { mode: 0o600 });
@@ -82,7 +87,14 @@ async function detectDonorGeometry(donor: Buffer, [targetX, targetY]: readonly [
       "-module-cache-path", path.join(tmpdir(), "stylify-face-swift-cache"),
       path.join(__dirname, "pearFaceContour.swift"), imagePath,
     ], { timeout: 60_000 });
-    points = JSON.parse(stdout);
+    const measurement = JSON.parse(stdout);
+    points = measurement.contour;
+    const samples = measurement.samples;
+    if (Array.isArray(samples) && samples.length === 3 && samples.every(
+      point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite),
+    )) {
+      faceSamples = { eyes: [samples[0], samples[1]], mouth: samples[2] };
+    }
     if (points.length < 9 || points.some(point => point.length !== 2 || !point.every(Number.isFinite))) {
       throw new Error("Incomplete face contour");
     }
@@ -105,6 +117,7 @@ async function detectDonorGeometry(donor: Buffer, [targetX, targetY]: readonly [
     extractionPolygon: `${left},8 ${right},8 ${right},${chinY + 40} ${left},${chinY + 40}`,
     jawPolygon: jaw,
     chinY,
+    faceSamples,
   };
 }
 
@@ -150,6 +163,7 @@ export async function compositeCanonicalHead(
   preset: CompositePreset,
   template: Buffer,
   donor: Buffer,
+  skinMask?: Buffer,
 ): Promise<Buffer> {
   const config = configurations[preset];
   const placement = await detectDonorGeometry(donor, config.chinTarget);
@@ -161,6 +175,10 @@ export async function compositeCanonicalHead(
     donorEnvelope(placement.jawPolygon).blur(3).raw().toBuffer(),
     config.hairPolygons ? donorEnvelope(...config.hairPolygons).blur(2).raw().toBuffer() : null,
   ]);
+  if (skinMask) {
+    const result = matchAvatarSkin(base, head, skinMask, width, height, placement.faceSamples, config.neckSamples);
+    console.info(JSON.stringify({ event: "avatar_skin_color", preset, status: result.status }));
+  }
   const output = Buffer.allocUnsafe(width * height * 3);
   for (let y = 0; y < height; y++) {
     const row = y * width;
@@ -284,7 +302,19 @@ export async function prepareCanonicalHeadComposite(
   if (!encoded) throw new Error("OpenAI did not return an image.");
   const raw = Buffer.from(encoded, "base64");
   await fs.writeFile(path.join(rawDirectory, "raw.png"), raw, { flag: "wx", mode: 0o600 });
-  const composite = await compositeCanonicalHead(preset, template, raw);
+  let skinMask: Buffer | undefined;
+  if (entry.skinMask) {
+    try {
+      const bytes = await readPrivateFile(entry.skinMask.path);
+      verifyChecksum(bytes, entry.skinMask.sha256);
+      skinMask = await readSkinMask(bytes, width, height);
+    } catch {
+      console.info(JSON.stringify({ event: "avatar_skin_color", preset, status: "invalid-mask" }));
+    }
+  } else {
+    console.info(JSON.stringify({ event: "avatar_skin_color", preset, status: "missing-mask" }));
+  }
+  const composite = await compositeCanonicalHead(preset, template, raw, skinMask);
   diagnostics?.stage("image_decoded");
   return composite;
 }
