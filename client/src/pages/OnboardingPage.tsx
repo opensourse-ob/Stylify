@@ -501,7 +501,7 @@ const isContinueDisabled =
               <section>
   <h2 style={sectionTitleStyle}>Upload your reference photo</h2>
   <p style={sectionTextStyle}>
-    Add a clear front-facing photo so we can create your personalized avatar.
+    Face the camera straight on. Pull your hair away from your face and back behind both shoulders, leaving your neck visible.
   </p>
 
   <div

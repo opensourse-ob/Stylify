@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { toFile } from "openai/uploads";
 import openai from "../lib/openai";
 import { getLatestReadyAvatarGeneration } from "./latestAvatarGeneration";
+import { prepareCanonicalHeadComposite } from "./rectangleHeadComposite";
 
 import type {
   AvatarGeneration,
@@ -201,6 +202,18 @@ export async function generateAvatarFromPhoto({
   const photoFile = await toFile(normalizedPhotoBuffer, "reference-photo.png", {
     type: "image/png",
   });
+
+  if (process.env.NODE_ENV !== "production" && (
+    (bodyType === "rectangle" && process.env.STYLIFY_ENABLE_RECTANGLE_HEAD_COMPOSITE === "true")
+    || (bodyType === "apple" && process.env.STYLIFY_ENABLE_APPLE_HEAD_COMPOSITE === "true")
+    || (bodyType === "pear" && process.env.STYLIFY_ENABLE_PEAR_HEAD_COMPOSITE === "true")
+  )) {
+    const composite = await prepareCanonicalHeadComposite(bodyType, openai, OPENAI_IMAGE_MODEL, photoFile);
+    const outputFileName = `avatar-${generationId}.png`;
+    const outputPath = path.join(outputDir, outputFileName);
+    await fs.writeFile(outputPath, composite, { flag: "wx" });
+    return { imageUrl: `/generated-avatars/${outputFileName}`, outputPath, skinToneHex: null };
+  }
 
   const result = await openai.images.edit({
   model: OPENAI_IMAGE_MODEL,
