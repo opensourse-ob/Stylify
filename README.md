@@ -78,6 +78,10 @@ The API defaults to `http://localhost:3000` and exposes `/health`. Vite normally
 
 Deployment URL pending.
 
+The first public walkthrough should use an approved synthetic sample avatar and the existing catalog and outfit renderer. Keep photo uploads and paid generation out of the public walkthrough. Show Saved Looks through a local capture until an interactive demo can keep those records isolated.
+
+For an authenticated deployment, run the API from `server/` with persistent private image storage and an initialized PostgreSQL database. Configure the frontend’s `VITE_API_URL`, Supabase redirect URLs, and `CORS_ALLOWED_ORIGINS` on the API when the client uses a different origin. The experimental compositor requires macOS Vision and private registry assets and is disabled in production. The standard image generation path is a separate paid integration.
+
 Real application captures pending. See the [screenshot checklist](docs/images/README.md) for capture filenames and privacy guidance.
 
 1. **Main outfit preview** — A full outfit on the avatar, showing how garment layers compose.
