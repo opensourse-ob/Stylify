@@ -292,7 +292,7 @@ test("OutfitPreview omits an empty avatar image without removing its stable laye
 
   const canvas = preview.props.children;
   const [avatarLayer, clothingLayers] = canvas.props.children;
-  assert.equal(avatarLayer.props.children, null);
+  assert.deepEqual(avatarLayer.props.children, [null, null]);
   assert.equal(clothingLayers.length, 1);
   assert.equal(canvas.props.style.aspectRatio, "360 / 640");
 });
@@ -308,8 +308,8 @@ test("OutfitPreview renders the avatar image when a URL is available", async () 
 
   const canvas = preview.props.children;
   const [avatarLayer] = canvas.props.children;
-  assert.equal(avatarLayer.props.children.type, "img");
-  assert.equal(avatarLayer.props.children.props.src, "blob:test-avatar");
+  assert.equal(avatarLayer.props.children[0].type, "img");
+  assert.equal(avatarLayer.props.children[0].props.src, "blob:test-avatar");
 });
 
 test("OutfitPreview preserves the exact Rectangle manifest placement", async () => {
@@ -476,13 +476,22 @@ test("OutfitPreview affine fallback uses the original Rectangle placement", asyn
   assert.deepEqual(layer.props.style, overlayPlacementStyle(original));
 });
 
-test("OutfitPreview leaves Pear and Hourglass on their original fallback", async () => {
+test("OutfitPreview routes Pear through the clothing transition and keeps Hourglass on its fallback", async () => {
   const item = { ...fittedTee, name: "Ivory Fitted Tee", category: "top", fitIntent: "fitted" };
-  for (const preset of ["pear", "hourglass"] as const) {
-    const layer = await renderItemLayer(item, preset);
-    assert.equal(layer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
-    assert.equal(layer.props.children.props.src, item.image);
-  }
+  const OutfitPreview = await loadOutfitPreview();
+  const preview = OutfitPreview({
+    avatarUrl: "blob:test-avatar",
+    selectedBySlot: { top: item },
+    layerOrder: ["top"],
+    bodyPreset: "pear",
+  }) as any;
+  const transition = preview.props.children.props.children[1];
+  assert.equal(transition.type.name, "PearClothingTransition");
+  assert.equal(transition.props.selectedBySlot.top, item);
+
+  const hourglassLayer = await renderItemLayer(item, "hourglass");
+  assert.equal(hourglassLayer.props.style.transform, "translate(0%, 0%) scale(1, 1)");
+  assert.equal(hourglassLayer.props.children.props.src, item.image);
 });
 
 test("OutfitPreview affine rendering does not alter catalog image identity", async () => {
