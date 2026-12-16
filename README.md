@@ -1,13 +1,18 @@
-# Stylify
+# Stylify — Avatar Outfit Preview
 
-Stylify is a portfolio MVP for previewing outfits on an avatar. It combines photo-based avatar generation with calibrated 2D clothing overlays. The fitting room lets users mix tops, outerwear, bottoms, and shoes, then save and reopen outfits.
+Stylify is a virtual fitting room for building outfits on a personalized avatar. Choose a body preset, create an avatar from a reference photo, and try on tops, outerwear, bottoms, and shoes from a curated catalog. Saved Looks lets you revisit an outfit later.
 
-## MVP features
+**Portfolio status.** The source is available on GitHub. The signed-in application runs locally. This repository has no public app deployment.
 
-- Sign up, sign in, recover an account, and create an avatar from a reference photo.
-- Browse a curated catalog and try on compatible garments.
-- Preview and save outfits with consistent catalog fit intent.
-- Keep the current Pear outfit visible while the next outfit loads.
+## Interface walkthrough
+
+A typical session starts with avatar setup, continues in the fitting room with the catalog and outfit controls, and ends in Saved Looks. Screenshots and a short recording of the local app are pending review. The [capture checklist](docs/images/README.md) identifies the intended views.
+
+## Technology stack
+
+- **Frontend:** React, TypeScript, Vite, and React Router. Garments render as layered images and canvas effects.
+- **Backend:** Node.js, Express, PostgreSQL, and Supabase Auth. Sharp preprocesses photos and decodes image output.
+- **Avatar generation:** The server calls the OpenAI Images API. A generation record tracks the attempt, and the finished avatar is served through an authenticated route.
 
 ## Body presets and fitting
 
@@ -16,11 +21,13 @@ Stylify is a portfolio MVP for previewing outfits on an avatar. It combines phot
 - **Pear** uses the shared affine transform, canonical Pear landmarks, and local corrections for selected garments. Shoes share a Pear rendering path.
 - **Hourglass** has a basic layout fallback only. **Triangle** is unsupported.
 
-Catalog images are product thumbnails. Wear assets are separately authored, usually transparent overlays that fit the avatar canvas. The client manifest maps recognized catalog items to their Wear assets and source placements. Canonical body landmarks drive category-specific alignment, and local garment masks adjust details such as cuffs or hems. The main fitting room and Saved Looks share the preview renderer.
+## Architecture
 
-## Avatar generation
-
-After sign-in, the user uploads a reference photo and selects a body preset. The authenticated Express API handles the photo and calls the image-generation provider from the server. Generation status is stored in PostgreSQL, and the client retrieves the finished image through an authenticated route. Clothing fitting runs in the client using the selected preset and calibrated geometry.
+- **Avatar generation:** After sign-in, users upload a reference photo and choose a body preset. The Express API requests the avatar from the image provider, stores generation status in PostgreSQL, and serves the finished image through an authenticated route.
+- **Catalog and Wear assets:** Product thumbnails represent items in the catalog. The client manifest maps supported items to transparent Wear overlays and calibrated source placements.
+- **Body-type fitting:** Rectangle provides source placements. Apple and Pear share an affine fit based on canonical landmarks, with local corrections for selected garments.
+- **Client-side rendering:** React layers images and canvas-rendered garment corrections over the avatar. Pear keeps the previous outfit visible while the next one loads.
+- **Saved Looks:** Saved outfits reference catalog items, preserve their catalog fit intent, and use the same preview renderer as the fitting room.
 
 ## Local setup
 
@@ -65,14 +72,13 @@ npm run dev
 
 The API defaults to `http://localhost:3000` and exposes `/health`. Vite normally opens at `http://localhost:5173`. Configure Supabase Auth redirect URLs for your local client origin if email confirmation or password recovery is enabled.
 
-## Limitations
+## Verify locally
 
-- The wardrobe is curated. Adding a garment requires a compatible Wear asset and calibrated source placement.
-- Fit depends on how closely the generated avatar matches the canonical pose, crop, and body proportions.
-- This is 2D visualization. It does not predict clothing size, fabric drape, or physical fit.
-- Reference photos and generated avatar images are stored on the server filesystem. A hosted demo needs persistent storage and must keep those images behind authenticated routes.
+From `server/`, run `npm test` for the server suite and shared fitting, catalog, and Saved Looks fixtures. Run `npm run typecheck` for the server TypeScript check. From `client/`, run `npm run build` for the client type check and production bundle.
 
-## Demo
+## Limitations and experimental work
 
-Deployment URL pending. A portfolio walkthrough can show sign-in, a prepared avatar, top and bottom changes, shoes, and saving and reopening a look. Use only consented or synthetic demo imagery.
-
+- The wardrobe is curated. Each supported item needs a compatible Wear asset and calibrated placement.
+- Fit depends on how closely the avatar matches the canonical pose, crop, and proportions. The preview is a 2D styling tool and does not predict garment size or physical fit.
+- Avatar generation requires a configured image provider, uses a monthly quota, and can incur API charges. Uploaded photos and finished avatars are stored on the local server and accessed through authenticated routes.
+- The canonical-body head compositor and automatic skin matching are tracked in [draft PR #19](https://github.com/opensourse-ob/Stylify/pull/19). The experiment requires macOS Vision and checksum-verified private assets. Pear and Apple have local replay evidence. Rectangle needs its approved template and skin mask. That experimental path is separate from this release.

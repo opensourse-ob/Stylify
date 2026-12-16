@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BodyPreset } from "../../../config/bodyPresets";
+import { resolveCatalogImagePath } from "../../../config/overlayPlacements";
+import { resolveCatalogDisplayName } from "../catalogDisplayNames";
 import {
   reopenSavedOutfit,
   selectAvailableSavedOutfitId,
@@ -109,7 +111,7 @@ export default function SavedLooksLibrary({
                       {outfit.items.map((savedItem) => savedItem.item ? (
                         <img
                           key={savedItem.slot}
-                          src={savedItem.item.image}
+                          src={resolveCatalogImagePath(savedItem.item)}
                           alt=""
                         />
                       ) : (
@@ -144,13 +146,13 @@ export default function SavedLooksLibrary({
                 {selected?.items.map((savedItem) => (
                   <div className="saved-look-item-row" key={savedItem.slot}>
                     {savedItem.item ? (
-                      <img src={savedItem.item.image} alt="" />
+                      <img src={resolveCatalogImagePath(savedItem.item)} alt="" />
                     ) : (
                       <div className="saved-look-item-placeholder">Unavailable</div>
                     )}
                     <div>
                       <strong>{savedItem.slot}</strong>
-                      <span>{savedItem.item?.name ?? "Item no longer available"}</span>
+                      <span>{savedItem.item ? resolveCatalogDisplayName(savedItem.item) : "Item no longer available"}</span>
                     </div>
                   </div>
                 ))}
