@@ -1,12 +1,10 @@
-# Screenshot capture checklist
+# Portfolio screenshots
 
-These filenames are placeholders for real captures from the running application. No screenshot files have been added yet.
+These captures show the local Stylify application.
 
-- [ ] `01-main-outfit-preview.png` — Full outfit on the avatar.
-- [ ] `02-catalog-and-avatar.png` — Catalog cards beside the avatar with a garment worn.
-- [ ] `03-pear-outfit-fitting.png` — Pear avatar in a complete look with visible top and bottom alignment.
-- [ ] `04-shoes.png` — Close-up of a supported shoe pair on the avatar.
-- [ ] `05-saved-looks.png` — Saved Looks library with an outfit ready to reopen.
-- [ ] `06-auth-and-avatar-generation.png` — Sign-in and avatar setup flow.
+- [Onboarding questionnaire](01-onboarding.jpg)
+- [Sign-in screen](02-sign-in.jpg)
+- [Fitting room with the generated avatar](03-fitting-room.jpg)
+- [Demo poster](04-demo-poster.jpg), a frame from the edited recording
 
-Use only consented or synthetic demo imagery. Use a demo account and crop out personal information, account identifiers, private avatar file paths, and any credentials. Link the captures from the root README once they exist.
+The [edited walkthrough](../media/stylify-demo.mp4) shows the local generation and try-on flow. Original recordings and screenshots are stored outside the repository.

@@ -16,7 +16,6 @@ import {
 import { getUserProfileByUserId } from "../services/userProfileService";
 import { createAvatarImageHandler } from "./avatarImageHandler";
 import { runAvatarGenerationAttempt } from "../services/avatarGenerationLifecycle";
-import { getAvatarGenerationQuota } from "../services/avatarGenerationQuota";
 import { removeFileWithinDirectory, resolveManagedFile } from "../services/managedFile";
 
 type BodyType = "rectangle" | "pear" | "hourglass" | "apple";
@@ -60,7 +59,7 @@ avatarGenerationController.createAvatar = async (
       status: "pending",
       imageUrl: null,
       layoutPreset: mapBodyShapeToLayoutPreset(profile.body_shape),
-    }, getAvatarGenerationQuota(process.env, userId).admissionLimit);
+    }, 3);
     if (!avatar) {
       return res.status(429).json({
         error: "Monthly avatar generation limit reached. Please try again next month.",
@@ -195,7 +194,10 @@ avatarGenerationController.getAvatarUsage = async (
     if (!userId) return res.status(401).json({ error: "Authentication required" });
 
     const used = await countAvatarGenerationsThisMonth(userId);
-    return res.status(200).json(getAvatarGenerationQuota(process.env, userId).usage(used));
+    const limit = 3;
+    const remaining = Math.max(limit - used, 0);
+
+    return res.status(200).json({ used, limit, remaining });
   } catch (error) {
     return next({
       log: `getAvatarUsage: ${error}`,
