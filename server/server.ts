@@ -25,7 +25,7 @@ const app = createApp({
   savedOutfitRoutes,
 });
 
-app.listen(PORT, () => {
+app.listen({ port: PORT, host: process.env.HOST }, () => {
   console.log(`Server listening on port: ${PORT}`);
 });
 

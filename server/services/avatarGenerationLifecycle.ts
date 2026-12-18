@@ -1,3 +1,4 @@
+import type { GenerationDiagnostics } from "./avatarGenerationDiagnostics";
 type Generation = {
   id: number;
   status: "pending" | "processing" | "ready" | "failed";
@@ -29,6 +30,7 @@ export async function runAvatarGenerationAttempt(
       generationId: number;
       sourceImagePath: string;
       bodyType: "rectangle" | "pear" | "hourglass" | "apple";
+      diagnostics?: GenerationDiagnostics;
     }) => Promise<GeneratedImage>;
     persistReady: (
       id: number,
@@ -38,14 +40,17 @@ export async function runAvatarGenerationAttempt(
     ) => Promise<Generation>;
     markFailed: (id: number, userId: string) => Promise<void>;
     removeGeneratedFile: (outputPath: string) => Promise<void>;
-  }
+  },
+  diagnostics?: GenerationDiagnostics
 ): Promise<GenerationAttemptResult> {
+  diagnostics?.stage("database_generation_lookup");
   const current = await dependencies.find(id, userId);
   if (!current) return { kind: "not-found" };
   if (current.status === "ready") return { kind: "ready", generation: current, replayed: true };
   if (current.status === "processing") return { kind: "processing" };
   if (current.status === "failed") return { kind: "failed" };
 
+  diagnostics?.stage("database_processing_started");
   const claimed = await dependencies.claim(id, userId);
   if (!claimed) {
     const winner = await dependencies.find(id, userId);
@@ -56,15 +61,19 @@ export async function runAvatarGenerationAttempt(
 
   let generated: GeneratedImage | null = null;
   try {
+    diagnostics?.stage("reference_photo_resolving");
     const sourceImagePath = await dependencies.getSourceImagePath(userId);
     if (!sourceImagePath) throw new Error("REFERENCE_PHOTO_MISSING");
-    generated = await dependencies.generate({ generationId: id, sourceImagePath, bodyType });
+    diagnostics?.stage("reference_photo_resolved");
+    generated = await dependencies.generate({ generationId: id, sourceImagePath, bodyType, diagnostics });
+    diagnostics?.stage("ready_transaction_started");
     const persisted = await dependencies.persistReady(
       id,
       userId,
       generated,
       claimed.layout_preset
     );
+    diagnostics?.stage("generation_completed");
     return {
       kind: "ready",
       generation: persisted,
@@ -72,8 +81,9 @@ export async function runAvatarGenerationAttempt(
       skinToneHex: generated.skinToneHex,
     };
   } catch (error) {
-    if (generated) await dependencies.removeGeneratedFile(generated.outputPath).catch(() => {});
-    await dependencies.markFailed(id, userId).catch(() => {});
+    diagnostics?.fail(error);
+    if (generated) await dependencies.removeGeneratedFile(generated.outputPath).catch((cleanupError) => { diagnostics?.cleanupFailure("png_cleanup", cleanupError); });
+    await dependencies.markFailed(id, userId).catch((cleanupError) => { diagnostics?.cleanupFailure("mark_failed", cleanupError); });
     throw error;
   }
 }
