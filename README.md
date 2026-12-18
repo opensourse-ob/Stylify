@@ -6,7 +6,15 @@ Stylify is a virtual fitting room for building outfits on a personalized avatar.
 
 ## Interface walkthrough
 
-A typical session starts with avatar setup, continues in the fitting room with the catalog and outfit controls, and ends in Saved Looks. Screenshots and a short recording of the local app are pending review. The [capture checklist](docs/images/README.md) identifies the intended views.
+[![Stylify fitting room with a striped sweater, jeans, and sneakers](docs/images/04-demo-poster.jpg)](https://raw.githubusercontent.com/opensourse-ob/Stylify/main/docs/media/stylify-demo.mp4)
+
+[Watch the local application demo](https://raw.githubusercontent.com/opensourse-ob/Stylify/main/docs/media/stylify-demo.mp4) · MP4, 41 seconds
+
+The recording shows profile setup, reference-photo upload, avatar generation, clothing try-on, and saving and reopening a look. The generation wait is shortened and labeled in the video.
+
+| Sign in | Set up a style profile | Open the fitting room |
+| --- | --- | --- |
+| ![Stylify sign-in screen with empty fields](docs/images/02-sign-in.jpg) | ![Onboarding questionnaire with body preset choices](docs/images/01-onboarding.jpg) | ![Catalog and outfit controls beside the generated avatar](docs/images/03-fitting-room.jpg) |
 
 ## Technology stack
 
