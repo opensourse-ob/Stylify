@@ -140,6 +140,27 @@ test("photo controller queries by the verified UUID", async () => {
   assert.notEqual(queryParams?.[1], req.params.userId);
 });
 
+test("CORS only grants browser access to configured origins", async () => {
+  const allowedOrigin = "https://demo.example";
+  const app = createApp({
+    outfitRoutes: emptyRouter(),
+    itemRoutes: emptyRouter(),
+    avatarGenerationRoutes: emptyRouter(),
+    avatarPhotoRoutes: emptyRouter(),
+    allowedOrigins: [allowedOrigin],
+  });
+
+  await withServer(app, async (baseUrl) => {
+    for (const origin of [allowedOrigin, "https://other.example"]) {
+      const response = await fetch(`${baseUrl}/health`, {
+        method: "OPTIONS",
+        headers: { Origin: origin, "Access-Control-Request-Method": "GET" },
+      });
+      assert.equal(response.headers.get("access-control-allow-origin"), origin === allowedOrigin ? allowedOrigin : null);
+    }
+  });
+});
+
 test("private static files are blocked while health and catalog stay public", async () => {
   const publicDirectory = await mkdtemp(path.join(tmpdir(), "stylify-public-"));
   await mkdir(path.join(publicDirectory, "uploads"));

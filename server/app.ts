@@ -10,6 +10,7 @@ type AppRoutes = {
   avatarPhotoRoutes: Router;
   savedOutfitRoutes?: Router;
   publicDirectory?: string;
+  allowedOrigins?: string[];
 };
 
 export function createApp({
@@ -19,12 +20,14 @@ export function createApp({
   avatarPhotoRoutes,
   savedOutfitRoutes,
   publicDirectory = path.resolve(process.cwd(), "public"),
+  allowedOrigins = process.env.CORS_ALLOWED_ORIGINS?.split(",").map(origin => origin.trim()).filter(Boolean)
+    ?? (process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173", "http://localhost:5174"]),
 }: AppRoutes) {
   const app = express();
 
   app.use(
     cors({
-      origin: ["http://localhost:5173", "http://localhost:5174"],
+      origin: allowedOrigins,
       credentials: true,
     })
   );

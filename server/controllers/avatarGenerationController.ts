@@ -1,3 +1,4 @@
+import { createGenerationDiagnostics, generationFailureResponse } from "../services/avatarGenerationDiagnostics";
 import db from "../db/connect";
 import path from "node:path";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
@@ -73,6 +74,9 @@ avatarGenerationController.createAvatar = async (
 avatarGenerationController.generateAvatarFromPhoto = async (
   req: Request, res: Response, next: NextFunction
 ) => {
+  const parsedId = Number(req.params.id);
+  const diagnostics = createGenerationDiagnostics(Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null);
+  diagnostics.stage("request_received");
   try {
     const userId = req.authUserId;
     if (!userId) return res.status(401).json({ error: "Authentication required" });
@@ -114,7 +118,7 @@ avatarGenerationController.generateAvatarFromPhoto = async (
       async removeGeneratedFile(outputPath) {
         await removeFileWithinDirectory(outputPath, generatedDirectory);
       },
-    });
+    }, diagnostics);
 
     if (result.kind === "not-found") {
       return res.status(404).json({ error: "Avatar generation not found" });
@@ -131,10 +135,11 @@ avatarGenerationController.generateAvatarFromPhoto = async (
     });
 
   } catch (error) {
+    diagnostics.fail(error);
     return next({
       log: `generateAvatarFromPhoto failed`,
       status: 500,
-      message: { err: "Avatar generation failed. Create a new generation to try again." },
+      message: generationFailureResponse,
     });
   }
 };
@@ -192,11 +197,7 @@ avatarGenerationController.getAvatarUsage = async (
     const limit = 3;
     const remaining = Math.max(limit - used, 0);
 
-    return res.status(200).json({
-      used,
-      limit,
-      remaining,
-    });
+    return res.status(200).json({ used, limit, remaining });
   } catch (error) {
     return next({
       log: `getAvatarUsage: ${error}`,

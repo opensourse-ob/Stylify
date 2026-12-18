@@ -1,9 +1,5 @@
 // server/server.ts
-import path from "path";
-import "dotenv/config";
-import dotenv from "dotenv";
-
-dotenv.config({ path: path.resolve(process.cwd(), "../.env") });
+import "./loadEnvironment";
 
 import { createApp } from "./app";
 import outfitRoutes from "./routes/outfitRoutes";
@@ -29,7 +25,7 @@ const app = createApp({
   savedOutfitRoutes,
 });
 
-app.listen(PORT, () => {
+app.listen({ port: PORT, host: process.env.HOST }, () => {
   console.log(`Server listening on port: ${PORT}`);
 });
 

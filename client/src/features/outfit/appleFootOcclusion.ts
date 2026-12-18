@@ -1,6 +1,6 @@
-import type { BodyPreset } from "../../config/bodyPresets";
-import { ITEM_OVERLAY_PLACEMENTS, isItemReadyForPreset, resolveBodyPlacement } from "../../config/overlayPlacements";
-import type { Item } from "./types";
+import type { BodyPreset } from "../../config/bodyPresets.js";
+import { ITEM_OVERLAY_PLACEMENTS, isItemReadyForPreset, resolveBodyPlacement } from "../../config/overlayPlacements.js";
+import type { Item } from "./types.js";
 
 const APPLE_SHOE_ASSETS: Readonly<Record<string, string>> = {
   black_wavy_sole_sneakers: "/images/shoes/black_sneakers_apple_wear.png",
